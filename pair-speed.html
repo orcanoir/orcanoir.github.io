@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>ペアスピード</title>
+<meta name="claude:search" content="トランプのスピード風の一人用パズルゲーム。自分と相手の2つの手札を交互に場へ出し、全てのカードを同じターンで出し切ればクリア。マークが違い数字が1つ違うカードだけ出せ、ジョーカーは万能。ソリティア、パズル、カードゲームに近い。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f4f1ea;--sf:#fff;--tx:#222;--mu:#666;--ac:#1f6f4a;--rd:#c0392b;--bd:#d8d2c4;--hl:#f5b700;--bad:#c0392b;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#16201b;--sf:#22302a;--tx:#eee;--mu:#9ab;--ac:#4cc38a;--rd:#ff7b6b;--bd:#3a4b43;--hl:#ffd23f;--bad:#ff7b6b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#16201b;--sf:#22302a;--tx:#eee;--mu:#9ab;--ac:#4cc38a;--rd:#ff7b6b;--bd:#3a4b43;--hl:#ffd23f;--bad:#ff7b6b;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;display:flex;justify-content:center}
+main{width:100%;max-width:720px;padding:16px}
+h1{font-size:20px;margin:0 0 4px}
+.rule{font-size:13px;color:var(--mu);line-height:1.6;margin:0 0 12px}
+.row{background:var(--sf);border:2px solid var(--bd);border-radius:12px;padding:10px;margin:8px 0}
+.row.on{border-color:var(--ac)}
+.lab{font-size:13px;font-weight:700;margin-bottom:6px;display:flex;justify-content:space-between}
+.hand{display:flex;flex-wrap:wrap;gap:6px;min-height:78px}
+.c{width:40px;height:58px;border:2px solid var(--bd);border-radius:7px;background:#fff;color:#222;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:18px;font-weight:700;line-height:1.1;padding:0;font-family:inherit}
+.c.r{color:#c0392b}
+.c.jk{font-size:11px;background:#fff6d6}
+.c.jk b{font-size:22px}
+button.c{cursor:pointer}
+button.c:disabled{opacity:.4;cursor:default}
+button.c.ok{border-color:var(--hl);box-shadow:0 0 0 2px var(--hl);transform:translateY(-4px)}
+.field{display:flex;flex-direction:column;align-items:center;padding:14px 0;gap:6px}
+.field .c{width:76px;height:108px;font-size:28px}
+.field .c.jk{font-size:14px}
+.field .c.jk b{font-size:34px}
+.msg{text-align:center;min-height:24px;font-weight:700;margin:6px 0}
+.msg.win{color:var(--ac)}.msg.lose{color:var(--bad)}
+.btns{display:flex;gap:8px;justify-content:center}
+.btns button{font:inherit;font-size:14px;padding:9px 16px;border-radius:8px;border:2px solid var(--ac);background:var(--sf);color:var(--tx);cursor:pointer}
+.btns button.p{background:var(--ac);color:#fff}
+</style>
+</head>
+<body>
+<main>
+<h1>🃏 ペアスピード</h1>
+<p class="rule">自分と相手の手札を交互に1枚ずつ場へ出し、全部のカードを同じターンで出し切ればクリア。<br>
+① 場のカードと違う色(赤⇔黒)で、数字が±1のカードだけ出せる ② ジョーカーは各1枚、どんな数字にも出せる（場のジョーカーの上には何でも出せる）③ Kの次は1（1の次はK）④ 最初は場が空で、どのカードからでも始められる</p>
+<div class="row" id="rb"><div class="lab"><span>相手の手札</span><span id="nb"></span></div><div class="hand" id="hb"></div></div>
+<div class="field"><div id="fd"></div><div style="font-size:13px;color:var(--mu)" id="rd"></div></div>
+<div class="row" id="ra"><div class="lab"><span>自分の手札</span><span id="na"></span></div><div class="hand" id="ha"></div></div>
+<div class="msg" id="msg"></div>
+<div class="btns"><button id="undo">一手戻す</button><button class="p" id="new">新しいゲーム</button></div>
+</main>
+<script>
+const SU=['♠','♥','♦','♣'],RK=['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+const adj=(a,b)=>{const d=(a-b+13)%13;return d===1||d===12};
+const red=c=>c.s===1||c.s===2;
+const ok=(c,f)=>!f||c.j||f.j||(red(c)!==red(f)&&adj(c.r,f.r));
+let st,hist;
+function gen(){
+  const redS=Math.random()<.5?[1,2]:[2,1],blkS=Math.random()<.5?[0,3]:[3,0];
+  const mk=(r0,d,c0,rs,bs)=>{const a=[];for(let k=0;k<26;k++)a.push({s:(c0+k)%2===1?rs:bs,r:(((r0+d*k)%13)+13)%13});return a};
+  const p1=mk(Math.random()*13|0,Math.random()<.5?1:-1,Math.random()<.5?1:0,redS[0],blkS[0]);
+  const e=p1[25],d2=Math.random()<.5?1:-1;
+  const p2=mk((e.r+d2+13)%13,d2,red(e)?0:1,redS[1],blkS[1]);
+  const norm=p1.concat(p2);
+  const ja=2*(Math.random()*27|0),jb=2*(Math.random()*27|0)+1;
+  const hands=[[],[]];let n=0;
+  for(let i=0;i<54;i++)hands[i%2].push(i===ja||i===jb?{j:true}:norm[n++]);
+  const key=c=>c.j?99:c.r*4+c.s;
+  hands.forEach(h=>h.sort((a,b)=>key(a)-key(b)));
+  return{field:null,hands,turn:0,round:1,over:null};
+}
+function genOld(){
+  for(;;){
+    const deck=[];
+    for(let s=0;s<4;s++)for(let r=0;r<13;r++)deck.push({s,r});
+    for(let i=deck.length-1;i>0;i--){const k=Math.random()*(i+1)|0;[deck[i],deck[k]]=[deck[k],deck[i]]}
+    const start=deck.pop();
+    const ja=2*(Math.random()*13|0),jb=2*(Math.random()*13|0)+1;
+    const hands=[[],[]];let prev=start,fail=false;
+    for(let i=0;i<26&&!fail;i++){
+      let c;
+      if(i===ja||i===jb)c={j:true};
+      else{
+        const cand=[];
+        deck.forEach((d,k)=>{if(prev.j||ok(d,prev))cand.push(k)});
+        if(!cand.length){fail=true;break}
+        c=deck.splice(cand[Math.random()*cand.length|0],1)[0];
+      }
+      hands[i%2].push(c);prev=c;
+    }
+    if(fail)continue;
+    const key=c=>c.j?99:c.r*4+c.s;
+    hands.forEach(h=>h.sort((a,b)=>key(a)-key(b)));
+    return{field:start,hands:[hands[0],hands[1]],turn:0,round:1,over:null};
+  }
+}
+function cardEl(c,tag){
+  const e=document.createElement(tag||'div');
+  if(c.j){e.className='c jk';e.innerHTML='<b>🃏</b>JOKER'}
+  else{e.className='c'+(c.s===1||c.s===2?' r':'');e.innerHTML=RK[c.r]+'<br>'+SU[c.s]}
+  return e;
+}
+function render(){
+  const fd=document.getElementById('fd');fd.innerHTML='';if(st.field)fd.appendChild(cardEl(st.field));else fd.innerHTML='<div class="c" style="width:76px;height:108px;font-size:13px;opacity:.5">場は空</div>';
+  document.getElementById('rd').textContent=st.over?'':'第'+st.round+'ターン・'+(st.turn===0?'自分':'相手')+'の番';
+  [['a',0],['b',1]].forEach(([id,p])=>{
+    const h=document.getElementById('h'+id);h.innerHTML='';
+    const on=!st.over&&st.turn===p;
+    document.getElementById('r'+id).className='row'+(on?' on':'');
+    document.getElementById('n'+id).textContent='残り'+st.hands[p].length+'枚';
+    st.hands[p].forEach((c,i)=>{
+      const b=cardEl(c,'button');
+      const can=on&&ok(c,st.field);
+      b.disabled=!can;if(can)b.classList.add('ok');
+      b.onclick=()=>play(p,i);h.appendChild(b);
+    });
+  });
+  const m=document.getElementById('msg');
+  m.className='msg'+(st.over==='win'?' win':st.over?' lose':'');
+  m.textContent=st.over==='win'?'🎉 クリア！同じターンで全部出し切った！':st.over==='stuck'?'手詰まり…出せるカードがありません。「一手戻す」で挑戦！':'';
+  document.getElementById('undo').disabled=!hist.length;
+}
+function play(p,i){
+  if(st.over||st.turn!==p)return;
+  const c=st.hands[p][i];if(!ok(c,st.field))return;
+  hist.push(JSON.stringify(st));
+  st.hands[p].splice(i,1);st.field=c;
+  if(!st.hands[0].length&&!st.hands[1].length)st.over='win';
+  else{
+    st.turn=1-p;if(st.turn===0)st.round++;
+    if(!st.hands[st.turn].some(x=>ok(x,st.field)))st.over='stuck';
+  }
+  render();
+}
+document.getElementById('undo').onclick=()=>{if(hist.length){st=JSON.parse(hist.pop());render()}};
+document.getElementById('new').onclick=()=>{st=gen();hist=[];render()};
+st=gen();hist=[];render();
+</script>
+</body>
+</html>
