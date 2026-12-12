@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>UNOダウト</title>
+<meta name="claude:search" content="UNOのカードで遊ぶダウト(ブラフ)ゲーム。ミオ・ケン・ユイの3人のCPUと対戦し、数字を宣言して伏せ札を出し、嘘を見破ったらダウトと宣言する。ダウト宣言は1ゲームにつき1人5回まで。リバースやスキップのイベントあり。手札を最初に空にすれば勝ち。チートやI Doubt It風のカードゲーム。">
+<style>
+:root{--bg:#f3efe6;--fg:#1d1b22;--felt:#e7e1d2;--line:#cfc7b3;--btn:#1d1b22;--btnfg:#fff;--card:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17161c;--fg:#f1eee6;--felt:#22212a;--line:#3a3846;--btn:#f1eee6;--btnfg:#17161c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#17161c;--fg:#f1eee6;--felt:#22212a;--line:#3a3846;--btn:#f1eee6;--btnfg:#17161c;color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:"Zen Maru Gothic","Hiragino Maru Gothic ProN","Yu Gothic",sans-serif;min-height:100vh}
+main{max-width:760px;margin:0 auto;padding:14px}
+h1{font-size:22px;margin:4px 0 10px;letter-spacing:.04em}
+h1 b{background:#ed1c24;color:#fff;padding:0 8px;border-radius:6px;transform:rotate(-4deg);display:inline-block;margin-right:6px}
+.opp{display:flex;gap:8px}
+.p{flex:1;border:2px solid var(--line);border-radius:12px;padding:8px;text-align:center;background:var(--felt);font-size:14px}
+.p.on{border-color:#ed1c24;box-shadow:0 0 0 2px #ed1c2440}
+.p .n{font-weight:700}
+.p .dl{font-size:11px;opacity:.7;margin-top:2px}
+.backs{display:flex;justify-content:center;flex-wrap:wrap;gap:2px;margin-top:6px;min-height:22px}
+.back{width:12px;height:18px;border-radius:3px;background:#1d1b22;border:1px solid #ed1c24}
+.table{margin:12px 0;background:var(--felt);border:2px solid var(--line);border-radius:16px;padding:14px;text-align:center}
+.req{font-size:15px}
+.req strong{display:block;font-size:64px;line-height:1.1;color:#ed1c24;font-weight:900}
+.pile{display:flex;justify-content:center;align-items:center;gap:6px;min-height:78px;flex-wrap:wrap;margin:6px 0}
+.msg{min-height:44px;font-weight:700;font-size:16px}.msg.dbt{color:#ed1c24;font-size:26px}
+.log{font-size:12px;opacity:.7;min-height:48px}
+.mine{font-size:13px;font-weight:700;margin-top:6px}
+.card{width:52px;height:78px;border-radius:9px;border:3px solid #fff;color:#fff;font-weight:900;font-size:28px;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 2px 5px #0004;user-select:none;position:relative;font-family:inherit;padding:0}
+.card.r{background:#e53935}.card.y{background:#f9b800;color:#1d1b22}.card.g{background:#2e9e4f}.card.bl{background:#1e63c9}
+.card.w{background:conic-gradient(#e53935 0 25%,#f9b800 0 50%,#2e9e4f 0 75%,#1e63c9 0);font-size:22px;text-shadow:0 1px 3px #000}
+.card.cb{background:#1d1b22;border-color:#ed1c24;font-size:12px;color:#ed1c24}
+.hand{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:14px 0 6px}
+.hand .card{cursor:pointer;transition:transform .12s}
+.hand .card.sel{transform:translateY(-14px);outline:3px solid var(--fg)}
+.hand .card:focus-visible{outline:3px solid var(--fg)}
+.acts{display:flex;gap:10px;justify-content:center;margin-top:10px;min-height:48px}
+button.b{font:inherit;font-weight:700;font-size:17px;padding:11px 26px;border-radius:999px;border:0;background:var(--btn);color:var(--btnfg);cursor:pointer}
+button.b.red{background:#ed1c24;color:#fff}
+button.b:disabled{opacity:.35;cursor:default}
+details{font-size:13px;margin-top:12px;opacity:.85}
+@media (max-width:480px){.card{width:44px;height:66px;font-size:24px}.req strong{font-size:52px}}
+</style>
+</head>
+<body>
+<main>
+<h1><b>UNO</b>ダウト</h1>
+<div class="opp" id="opp"></div>
+<section class="table">
+  <div class="req">いま出すカードの数字<strong id="req">1</strong><small id="dir" style="display:block;font-size:13px;opacity:.75"></small></div>
+  <div class="pile" id="pile"></div>
+  <div class="msg" id="msg"></div>
+  <div class="log" id="log"></div>
+  <div class="mine" id="mine"></div>
+</section>
+<div class="acts" id="acts"></div>
+<div class="hand" id="hand"></div>
+<details><summary>ルール</summary>
+<p>実際のUNOと同じ枚数の数字カード(各色で0が1枚、1〜9が2枚ずつ。4色で76枚)とワイルド(4枚)を使い、4人で手札20枚ずつ。順番に、指定された数字(1→2→…→9→0→1…)のカードを必ず1枚ずつ<b>伏せて</b>出します。本当に指定の数字でなくてもOK(嘘)。ワイルドはどの数字としても使える本物扱いです。</p>
+<p>出した人の後に、他のプレイヤーは「ダウト!」と言えます。めくって嘘だったら出した人が、本当だったらダウトした人が、場のカードをすべて引き取ります。嘘だった場合は次の人が同じ数字を、本当だった場合は次の人が次の数字を出します。手札を最初に空にした人の勝ち。</p>
+<p><b>ダウト宣言は、1ゲームにつき1人5回まで</b>です(成功しても失敗しても1回と数えます)。使い切った人は、それ以降ダウトできません。</p>
+<p><b>イベント:</b>各プレイヤーの番の始まりに、リバース10%・スキップ10%の確率で次のイベントが起きます。<b>リバース</b>は数字の順番が逆になり、いま出す数字も新しい向きに2つ動きます(昇順↔降順)。<b>スキップ</b>は出すべき数字が1〜5個(ランダム)飛ばされます。</p></details>
+</main>
+<script>
+const NAMES=['あなた','ミオ','ケン','ユイ'],COL=['r','y','g','bl'],MAXD=5;
+let S,sel=new Set(),phase='';
+const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const rnd=n=>Math.floor(Math.random()*n);
+function newGame(){
+  let d=[],id=0;
+  COL.forEach(c=>{for(let n=0;n<10;n++){d.push({id:id++,c,n});if(n)d.push({id:id++,c,n})}});
+  for(let i=0;i<4;i++)d.push({id:id++,c:'w',n:-1});
+  for(let i=d.length-1;i>0;i--){const j=rnd(i+1);[d[i],d[j]]=[d[j],d[i]]}
+  S={h:[[],[],[],[]],pile:[],req:1,turn:rnd(4),log:[],over:false,doubts:[MAXD,MAXD,MAXD,MAXD],dir:1,fresh:true};
+  d.forEach((c,i)=>S.h[i%4].push(c));
+  S.h[0].sort(cmp);sel.clear();
+  say(S.turn===0?'あなたからスタート。1のカードを出そう(嘘もOK)':`${NAMES[S.turn]}からスタート`,`${NAMES[S.turn]}からスタート`);
+  turnStart();
+}
+const cmp=(a,b)=>(a.c==='w')-(b.c==='w')||COL.indexOf(a.c)-COL.indexOf(b.c)||a.n-b.n;
+const cardEl=(c,extra='')=>`<div class="card ${c.c} ${extra}">${c.c==='w'?'W':c.n}</div>`;
+function say(t,l){$('msg').textContent=t;$('msg').classList.toggle('dbt',t.includes('ダウト!!'));if(l){S.log.unshift(l);S.log=S.log.slice(0,3)}$('log').innerHTML=S.log.join('<br>')}
+function render(showPile){
+  $('req').textContent=S.req;$('dir').textContent=S.dir>0?'順番:昇順 ↑(1→2→3…)':'順番:降順 ↓(3→2→1…)';
+  $('opp').innerHTML=[1,2,3].map(i=>`<div class="p ${S.turn===i&&!S.over?'on':''}"><div class="n">${NAMES[i]}</div>${S.h[i].length}枚<div class="dl">ダウト残り${S.doubts[i]}回</div><div class="backs">${S.h[i].slice(0,20).map(()=>'<i class="back"></i>').join('')}</div></div>`).join('');
+  $('mine').textContent=`あなたのダウト残り ${S.doubts[0]}回`;
+  $('pile').innerHTML=showPile?showPile.map(c=>cardEl(c)).join(''):(S.pile.length?`<div class="card cb">場 ${S.pile.length}枚</div>`:'<span style="opacity:.5">場にカードはありません</span>');
+  $('hand').innerHTML=S.h[0].map(c=>`<button class="card ${c.c} ${sel.has(c.id)?'sel':''}" data-id="${c.id}" aria-label="${c.c==='w'?'ワイルド':c.n}">${c.c==='w'?'W':c.n}</button>`).join('');
+  document.querySelectorAll('#hand .card').forEach(b=>b.onclick=()=>{if(phase!=='play')return;const i=+b.dataset.id;const had=sel.has(i);sel.clear();if(!had)sel.add(i);render();acts()});
+}
+function acts(){
+  const a=$('acts');
+  if(S.over){a.innerHTML='<button class="b" id="again">もう一度遊ぶ</button>';$('again').onclick=newGame;return}
+  if(phase==='play'){a.innerHTML=`<button class="b" id="go" ${sel.size?'':'disabled'}>${S.req}として出す</button>`;$('go').onclick=()=>{const cs=S.h[0].filter(c=>sel.has(c.id));sel.clear();play(0,cs)}}
+  else if(phase==='doubt'){a.innerHTML=`<button class="b red" id="d">ダウト!(残り${S.doubts[0]})</button><button class="b" id="s">スルー</button>`;$('d').onclick=()=>humanDoubt(true);$('s').onclick=()=>humanDoubt(false)}
+  else a.innerHTML='';
+}
+async function rollEvent(){
+  if(S.fresh){S.fresh=false;return}
+  const EV_REV=.1,EV_SKIP=.1,r=Math.random();
+  if(r<EV_REV){
+    S.dir*=-1;const old=S.req;S.req=(S.req+2*S.dir+10)%10;render();
+    say(`🔄 リバース!数字の順番が逆になり、${old}が${S.req}に変わった(${S.dir>0?'昇順':'降順'})`,`${NAMES[S.turn]}の番:リバース`);await sleep(1600);
+  }else if(r<EV_REV+EV_SKIP){
+    const old=S.req,n=1+rnd(5);S.req=(S.req+n*S.dir+10)%10;render();
+    say(`⏭ スキップ!数字を${n}つ飛ばして、${old}が${S.req}になった`,`${NAMES[S.turn]}の番:スキップ`);await sleep(1600);
+  }
+}
+async function turnStart(){
+  await rollEvent();
+  render();
+  if(S.turn===0){phase='play';say(`${S.req}のカードを出そう`+(S.keep?'(嘘だったので同じ数字)':'(本当だったので次の数字)'));acts();return}
+  phase='';acts();say(`${NAMES[S.turn]}が考え中…`);await sleep(900);cpuPlay(S.turn);
+}
+const ok=(c)=>c.n===S.req||c.c==='w';
+function cpuPlay(p){
+  const h=S.h[p],exact=h.filter(c=>c.n===S.req),wild=h.filter(c=>c.c==='w'),rest=h.filter(c=>!ok(c));
+  let cs;
+  if(exact.length&&Math.random()<.85)cs=[exact[0]];
+  else if(!exact.length&&wild.length&&Math.random()<.4)cs=[wild[0]];
+  else if(rest.length)cs=[rest[rnd(rest.length)]];
+  else cs=[h[0]];
+  play(p,cs);
+}
+async function play(p,cs){
+  S.h[p]=S.h[p].filter(c=>!cs.includes(c));S.pile.push(...cs);
+  S.last={p,cs,req:S.req};
+  say(`${NAMES[p]}が「${S.req}」を出した!`,`${NAMES[p]}:${S.req}を出した`);
+  render();phase='';acts();
+  for(let k=1;k<4;k++){
+    const q=(p+k)%4;
+    if(q===0){
+      if(S.doubts[0]<=0)continue;
+      phase='doubt';say(`${NAMES[p]}の「${S.req}」にダウト宣言しますか?`);acts();return
+    }
+    await sleep(800);
+    if(cpuDoubts(q,p,cs.length)){resolve(q);return}
+  }
+  resolve(null);
+}
+function cpuDoubts(q,p,n){
+  if(S.doubts[q]<=0)return false;
+  const total=S.req===0?4:8,own=S.h[q].filter(c=>c.n===S.req).length;
+  if(n+own>total)return true;
+  let pr=.11+.08*own;
+  if(S.h[p].length===0)pr=.7;else if(S.h[p].length<=2)pr+=.15;
+  return Math.random()<Math.min(pr,.8);
+}
+async function humanDoubt(d){
+  phase='';acts();
+  if(d){resolve(0);return}
+  const p=S.last.p;
+  for(let k=1;k<4;k++){
+    const q=(p+k)%4;if(q===0)continue;
+    if(((q-p+4)%4)>((0-p+4)%4)){await sleep(700);if(cpuDoubts(q,p,S.last.cs.length)){resolve(q);return}}
+  }
+  resolve(null);
+}
+async function resolve(q){
+  const {p,cs}=S.last;
+  let keep=false;
+  if(q!==null){
+    S.doubts[q]--;
+    say(`${NAMES[q]}「ダウト!!」`);render(cs);await sleep(1300);
+    const truth=cs.every(ok),loser=truth?q:p;keep=!truth;
+    S.h[loser].push(...S.pile);S.pile=[];if(loser===0)S.h[0].sort(cmp);
+    say(truth?`本当でした!${NAMES[q]}が場を引き取る`:`嘘でした!${NAMES[p]}が場を引き取る`,truth?`${NAMES[q]}のダウト失敗`:`${NAMES[q]}のダウト成功`);
+    render();await sleep(1500);
+  }
+  if(S.h[p].length===0){S.over=true;phase='';render();say(p===0?'🎉 あなたの勝ち!':`${NAMES[p]}の勝ち…`);acts();return}
+  if(!keep)S.req=(S.req+S.dir+10)%10;S.keep=keep;S.turn=(p+1)%4;turnStart();
+}
+newGame();
+</script>
+</body>
+</html>
