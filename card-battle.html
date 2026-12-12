@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>トランプ対戦 vs コンピュータ</title>
+<meta name="claude:search" content="トランプ（ジョーカー2枚入り）を使った1対1の対戦ゲーム。HPを削り合い、マークの相性で与ダメージが変わり、シールドで攻撃を防げる。コンピュータ相手にブラウザで遊べる。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#e8eee9;--fg:#14211b;--card:#fff;--line:#c3cfc7;--red:#c62d2d;--acc:#1f6f55;--mut:#5b6b62;--pnl:#f6f9f6;--hp:#2f9e6e;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1c16;--fg:#e6efe9;--card:#1d2b24;--line:#35483e;--red:#ff7b6b;--acc:#5fd0a3;--mut:#9db0a5;--pnl:#162720;--hp:#4bc38f;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1c16;--fg:#e6efe9;--card:#1d2b24;--line:#35483e;--red:#ff7b6b;--acc:#5fd0a3;--mut:#9db0a5;--pnl:#162720;--hp:#4bc38f;color-scheme:dark}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 "Hiragino Sans","Noto Sans JP",system-ui,sans-serif;min-height:100vh}
+#app{max-width:520px;margin:0 auto;padding:12px}
+.pnl{background:var(--pnl);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:14px}
+.nm{font-weight:700;font-size:15px}.mut{color:var(--mut)}
+.bar{height:12px;background:var(--line);border-radius:6px;overflow:hidden;margin:6px 0}
+.bar i{display:block;height:100%;background:var(--hp);transition:width .4s}
+.log{font-size:13px;color:var(--mut);min-height:92px}.log div:last-child{color:var(--fg);font-weight:600}
+.hand{display:flex;flex-wrap:wrap;gap:6px}
+.c{width:calc(25% - 5px);min-height:74px;background:var(--card);border:1.5px solid var(--line);border-radius:8px;color:var(--fg);font:700 17px/1.2 inherit;padding:6px 2px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.c.r{color:var(--red)}.c small{font-size:11px;font-weight:500;color:var(--mut)}
+.c:disabled{opacity:.55;cursor:default}.c.pick{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+.btn{font:600 15px inherit;border:1.5px solid var(--acc);background:var(--acc);color:var(--bg);border-radius:10px;padding:10px 14px;cursor:pointer;margin:4px 6px 0 0}
+.btn.o{background:none;color:var(--acc)}.btn:disabled{opacity:.4}
+.msg{font-size:15px;font-weight:700;margin-bottom:6px}
+details{font-size:14px;color:var(--mut)}h1{font-size:21px;margin:6px 0 10px}
+.pnl.hit{border:2px solid var(--red);background:color-mix(in srgb,var(--red) 14%,transparent)}.hit .bar i{background:var(--red)}.dm{color:var(--red);font-size:18px}.dng{color:var(--red)}.ex{display:inline-flex;flex-direction:column;align-items:center;min-width:56px;padding:6px 8px;margin:3px;background:var(--card);border:1.5px solid var(--line);border-radius:8px;font-weight:700}.ex.r{color:var(--red)}.ex small{font-size:11px;font-weight:500;color:var(--mut)}.tu{line-height:1.9}
+</style></head><body><div id="app"></div>
+<script>
+const S=['♣','♦','♥','♠'],BEAT={'♣':'♦','♦':'♥','♥':'♠','♠':'♣'},nm=['あなた','コンピュータ'];
+let G=null,HS=7,TU=true,T=null;const $=id=>document.getElementById(id);
+const fmt=x=>Number.isInteger(x)?x:x.toFixed(1);
+const lab=c=>c.s==='J'?'JOKER':c.s+c.n;
+function mk(){const d=[];for(const s of S)for(let n=1;n<=13;n++)d.push({s,n});d.push({s:'J',n:14},{s:'J',n:14});for(let i=d.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[d[i],d[j]]=[d[j],d[i]]}return d}
+function mult(a,t){if(a==='J'||!t||t==='J')return 1;if(BEAT[a]===t)return 1.5;if(BEAT[t]===a)return .5;return 1}
+const dmg=(c,t)=>c.s==='J'?15:c.n*mult(c.s,t);
+function start(first){if(TU){T={i:0,s:{},first};return render()}begin(first)}
+function begin(first){T=null;const d=mk();G={deck:d,h:[d.splice(-HS),d.splice(-HS)],hp:[70,70],mx:[0,0],sh:[3,3],last:[null,null],pd:[false,false],turn:first,over:false,log:[],pend:null,msg:''};G.mx=[...G.hp];lg(nm[first]+'の先攻でスタート（両者HP70）');render();if(first===1)setTimeout(cpu,800)}
+function lg(t){G.hit=null;G.log.push(t);if(G.log.length>5)G.log.shift()}
+function end(m){G.over=true;G.msg=m;render()}
+function nxt(){G.turn=1-G.turn;render();if(G.turn===1)setTimeout(cpu,900)}
+function draw(p){G.h[p].push(G.deck.pop());const ch=G.pd[p],hb=G.hp[p];if(!ch)G.hp[p]=Math.min(G.mx[p],hb+3);G.pd[p]=true;lg(nm[p]+'は山札から1枚引いた'+(ch?'（連続のため回復なし）':G.hp[p]>hb?'（HP+'+fmt(G.hp[p]-hb)+'）':''));if(!G.deck.length){lg('山札が尽きた');return end('引き分け（山札が尽きました）')}nxt()}
+function attack(p,i){const o=1-p,c=G.h[p].splice(i,1)[0],d=dmg(c,G.last[o]);G.last[p]=c.s;G.pd[p]=false;
+ lg(nm[p]+'の攻撃 '+lab(c)+' → '+fmt(d)+'ダメージ');
+ const can=c.s!=='J'&&G.sh[o]>0&&G.h[o].length>0;
+ if(o===0&&can){G.pend={d,p};render();return}
+ if(o===1&&can&&cpuShield(d)){const h=G.h[1],nj=h.filter(x=>x.s!=='J'),pool=nj.length?nj:h,m=pool.reduce((a,b)=>a.n<=b.n?a:b);h.splice(h.indexOf(m),1);G.sh[1]--;lg('コンピュータはシールドで防いだ');return fin(p,0,true)}
+ fin(p,d,false)}
+function fin(p,d,bl){const o=1-p;if(!bl){G.hp[o]-=d;G.hit={p:o,d}}
+ if(G.hp[o]<=0){G.hp[o]=0;return end(p===0?'勝利！相手のHPを0にしました':'敗北…HPが0になりました')}
+ if(!G.h[p].length)return end(p===0?'敗北…手札がなくなりました':'勝利！相手の手札が尽きました');
+ if(!G.h[o].length)return end(o===0?'敗北…手札がなくなりました':'勝利！相手の手札が尽きました');
+ nxt()}
+function cpuShield(d){const hp=G.hp[1],s=G.sh[1],n=G.h[1].length;if(n<2)return false;if(d>=hp)return true;const th=[0,9,8,7][s]+(hp<=G.mx[1]*0.3?-2:0)+(n<=3?2:0);return d>=th}
+function ok(p,c){return c.s!==G.last[p]}
+function cpu(){if(G.over||G.turn!==1)return;const h=G.h[1],L=h.map((c,i)=>i).filter(i=>ok(1,h[i]));if(G.sh[1]<3&&h.some(c=>c.s==='J')&&G.hp[1]<=G.mx[1]*0.7&&G.hp[0]>15)return jheal(1);if(h.length>=10&&!L.length){lg('コンピュータはパスした');return nxt()}if(!L.length)return draw(1);let b=L[0];L.forEach(i=>{if(dmg(h[i],G.last[0])>dmg(h[b],G.last[0]))b=i});const lt=dmg(h[b],G.last[0])>=G.hp[0];if(!lt&&h.length<10&&(h.length<=5||(G.hp[1]<=G.mx[1]*0.45&&G.hp[1]<G.hp[0]&&G.deck.length>6&&!G.pd[1])))return draw(1);attack(1,b)}
+function pass0(){lg('あなたはパスした');nxt()}
+function jheal(p){const h=G.h[p],i=h.findIndex(c=>c.s==='J');h.splice(i,1);G.sh[p]++;G.pd[p]=false;lg(nm[p]+'はジョーカーを捨ててシールドを1回回復した');if(!G.h[p].length)return end(p===0?'敗北…手札がなくなりました':'勝利！相手の手札が尽きました');nxt()}
+function shield(use){const pd=G.pend;if(!use){G.pend=null;lg('あなたは攻撃を受けた');fin(pd.p,pd.d,false)}else{pd.pick=true;render()}}
+function tap(i){if(G.over)return;if(G.pend){if(!G.pend.pick)return;const pd=G.pend;G.h[0].splice(i,1);G.sh[0]--;G.pend=null;lg('あなたはシールドで防いだ');return fin(pd.p,0,true)}
+ if(G.turn===0&&ok(0,G.h[0][i]))attack(0,i)}
+function hpb(p){return `<div class="bar"><i style="width:${Math.max(0,G.hp[p]/G.mx[p]*100)}%"></i></div>`}
+function lastTxt(p){const l=G.last[p];return l?(l==='J'?'JOKER（等倍扱い）':l):'なし（等倍）'}
+function info(p){return `<div class="pnl${G.hit&&G.hit.p===p?' hit':''}"><div class="row"><span class="nm">${nm[p]}</span><span>HP ${fmt(G.hp[p])}/${G.mx[p]}${G.hit&&G.hit.p===p?` <b class="dm">−${fmt(G.hit.d)}</b>`:''}</span></div>${hpb(p)}<div class="row mut"><span>シールド ${'🛡'.repeat(G.sh[p])||'なし'}</span><span>手札 ${G.h[p].length}枚</span><span>最後のマーク ${lastTxt(p)}</span></div></div>`}
+const ex=(s,n,t)=>`<span class="ex${s==='♦'||s==='♥'?' r':''}">${s}${n}${t?`<small>${t}</small>`:''}</span>`;
+const JK='<span class="ex">JOKER<small>15固定</small></span>';
+const TS=[
+['目的','相手より先に、相手のHP（70）を0にすれば勝ちです。相手の手札を先に使い切らせても勝てます。<br>逆に、自分のHPが0になるか、手札がなくなると負けです。'],
+['毎ターンの行動','最初に手札が配られます。自分の番では、次のどちらも1つ選びます。<br>① 手札から1枚出して攻撃する<br>② 山札から1枚引く'],
+['ダメージ','攻撃のダメージは、カードの数字がそのまま基本のダメージです。<br>'+ex('♠',8,'8ダメージ')+ex('♥',3,'3ダメージ')],
+['マークの相性','相手が最後に出したカードのマークで、ダメージが変わります。<br>♣→♦→♥→♠→♣ の向きに攻撃すると1.5倍、逆向きは半減、それ以外は等倍です。<br>例：相手の最後が♦のとき<br>'+ex('♣',8,'1.5倍、12')+ex('♠',8,'等倍、8')+ex('♥',8,'半減、4')+'<br>最初の攻撃（相手がまだ出していない）は等倍です。'],
+['シールド','攻撃を受けたとき、手札を1枚捨てると、その攻撃を防げます（3回まで）。<br>捨てるカードはどれでも結果は同じです。数字の小さいカードを捨てるのがおすすめです。<br>使うかどうかは自分で選べます。弱い攻撃はそのまま受けて、シールドを残すのも作戦です。'],
+['引くと回復','山札から引くと、HPが3回復します（最大HPまで）。<br>ただし連続で引いたときは、2回目以降は回復しません。間に攻撃をはさむと、また回復できます。<br>手札は10枚までです。'],
+['ジョーカー','ジョーカーは2枚あります。<br>'+JK+'<br>攻撃すると、相性に関係なく15ダメージで、シールドでは防げません。<br>または、捨ててシールドを1回分回復する（最大3回、そのターンは攻撃しない）こともできます。'],
+['その他のルール','前回自分が出したカードと同じマークは、続けて出せません。<br>山札が尽きたら引き分けです。<br>ゲーム中は、画面の下の「ルールを見る」でいつでも確認できます。']
+];
+function tut(){const s=TS[T.i],ls=T.i===TS.length-1;return `<h1>チュートリアル <span class="mut" style="font-size:14px">${T.i+1}/${TS.length}</span></h1><div class="pnl tu"><div class="msg">${s[0]}</div><div>${s[1]}</div></div><div>${T.i>0?'<button class="btn o" onclick="T.i--;render()">戻る</button>':''}${ls?'<button class="btn" onclick="tend()">ゲームを始める</button>':'<button class="btn" onclick="T.i++;render()">次へ</button><button class="btn o" onclick="tend()">スキップして始める</button>'}</div>`}
+const TX={2:{k:'atk',c:[['♠',8],['♥',3],['♣',5]],q:'好きなカードをタップして、攻撃してみましょう'},3:{k:'atk',tg:'♦',c:[['♣',8],['♠',8],['♥',8]],q:'相手の最後のマークは♦です。1.5倍になるカードはどれでしょう？タップして試してみましょう'},4:{k:'shd'},5:{k:'drw'},6:{k:'jk'},7:{k:'smk'}};
+const SM=[['♣',8],['♣',5],['♦',3]],SH=[['♠',8],['♥',3],['♣',5]],JKH=[['J',15],['♣',5]];
+const tcards=cs=>`<div class="hand">${cs.map((c,i)=>`<button class="c${c[0]==='♦'||c[0]==='♥'?' r':''}" onclick="tx(${i})">${lab({s:c[0],n:c[1]})}</button>`).join('')}</div>`;
+function tx(i){const X=TX[T.i],S=T.s;if(X.k==='atk'){const c=X.c[i],t=X.tg||null,o={s:c[0],n:c[1]},d=dmg(o,t),m=mult(c[0],t);S.m=`${lab(o)} → <b>${fmt(d)}ダメージ</b>${m>1?'（1.5倍！）':m<1?'（半減）':t?'（等倍）':''}`;S.hp=70-d}else if(X.k==='smk'){S.m=SM[i][0]==='♣'?'前回♣を出したので、♣は続けて出せません':'出せます！マークが変わればOKです'}else if(X.k==='shd'&&S.ph==='pick'){S.ph='done';S.m='防げました！どのカードを捨てても、結果は同じです'}else if(X.k==='jk'){S.sel=i===0;S.m=i===0?'ジョーカーを選びました。どちらにしますか？':'ふつうのカードです。ジョーカーをタップしてみましょう'}render()}
+function txb(a){const S=T.s;if(a==='take'){S.hp=58;S.ph='done';S.m='12ダメージを受けました（HP 70 → 58）'}else if(a==='use'){S.ph='pick';S.m='手札を1枚捨てて防ぎます'}else if(a==='draw'){const f=!S.ch;S.hp=S.hp??60;if(f)S.hp=Math.min(70,S.hp+3);S.m=f?'HPが3回復しました！':'連続で引いたので、今回は回復しません';S.ch=true}else if(a==='atkb'){S.ch=false;S.m='攻撃しました。次に引けば、また回復できます'}else if(a==='jatk')S.m='ジョーカーで攻撃！相性に関係なく15ダメージ。シールドでは防げません';else if(a==='jsh')S.m='ジョーカーを捨てて、シールドが1回分回復しました（最大3回まで）';render()}
+function txui(){const X=TX[T.i];if(!X)return'';const S=T.s,m=S.m?`<div class="msg" style="margin-top:8px">${S.m}</div>`:'',B=(a,t)=>`<button class="btn o" onclick="txb('${a}')">${t}</button>`;let h='';if(X.k==='atk')h=`<div class="mut">${X.q}</div>${tcards(X.c)}<div class="mut">相手のHP ${S.hp??70}/70</div>`;else if(X.k==='smk')h=`<div class="mut">あなたが前回出したのは♣です。タップして出してみましょう</div>${tcards(SM)}`;else if(X.k==='shd')h=S.ph==='pick'?`<div class="mut">捨てるカードをタップ</div>${tcards(SH)}`:S.ph==='done'?'':`<div class="msg dng">相手の攻撃 12ダメージ！</div>${B('take','受ける')}${B('use','シールドを使う')}`;else if(X.k==='drw')h=`<div class="mut">あなたのHP ${S.hp??60}/70</div>${B('draw','山札から引く')}${B('atkb','攻撃する')}`;else if(X.k==='jk')h=tcards(JKH)+(S.sel?B('jatk','攻撃（15ダメージ）')+B('jsh','シールド回復（+1回）'):'');return `<div class="pnl"><div class="mut">▼ 触って試してみよう</div>${h}${m}</div>`}
+function tut2(){const s=TS[T.i],ls=T.i===TS.length-1,nv=d=>`T.i+=${d};T.s={};render()`;return `<h1>チュートリアル <span class="mut" style="font-size:14px">${T.i+1}/${TS.length}</span></h1><div class="pnl tu"><div class="msg">${s[0]}</div><div>${s[1]}</div></div>${txui()}<div style="margin-top:8px">${T.i>0?`<button class="btn o" onclick="${nv(-1)}">戻る</button>`:''}${ls?'<button class="btn" onclick="tend()">ゲームを始める</button>':`<button class="btn" onclick="${nv(1)}">次へ</button><button class="btn o" onclick="tend()">スキップして始める</button>`}</div>`}
+function tend(){TU=false;begin(T.first)}
+function rules(){return `<details class="pnl" style="margin-top:10px" ${G.ro?'open':''} ontoggle="G.ro=this.open"><summary>ルールを見る</summary><p>毎ターン、カードを1枚出して攻撃するか、山札から1枚引きます。ダメージはカードの数字×相性です。</p><p>相性は相手が最後に出したマークで決まります。♣→♦、♦→♥、♥→♠、♠→♣は1.5倍、逆向きは半減、それ以外と最初の攻撃は等倍です。</p><p>攻撃を受けたとき、手札を1枚捨てるとシールドで防げます（3回まで）。ジョーカーは相性に関係なく15ダメージ固定で、シールドでは防げません。相手の最後がジョーカーなら、こちらの攻撃は等倍です。自分の番にジョーカーは、攻撃するか、捨ててシールドを1回分回復するかを選べます（シールドは最大3回まで）。</p><p>HPが0、または手札が尽きたら負け。山札が尽きたら引き分けです。HPは両者とも70です。</p><p><b>回復</b>：山札から引くとHPが3回復します（最大HPまで）。ただし連続で引いたときは、2回目以降は回復しません（間に攻撃をはさむと元に戻ります）。コンピュータも同じです。</p><p><b>手札上限</b>：手札は10枚までで、10枚のときは引けません。</p><p><b>マーク制限</b>：前回自分が出したカードと同じマークは、続けて出せません（ジョーカー同士も不可）。</p></details>`}
+function render(){const A=$('app');if(T){A.innerHTML=tut2();return}
+ if(!G){A.innerHTML=`<h1>トランプ対戦 vs コンピュータ</h1><div class="pnl"><div class="msg">初期手札の枚数</div>${[3,4,5,6,7,8,9,10].map(n=>`<button class="btn ${n===HS?'':'o'}" onclick="HS=${n};render()">${n}枚</button>`).join('')}<div class="msg" style="margin-top:12px">チュートリアル</div><button class="btn ${TU?'':'o'}" onclick="TU=true;render()">あり</button><button class="btn ${TU?'o':''}" onclick="TU=false;render()">なし</button><div class="msg" style="margin-top:12px">どちらで始めますか？</div><button class="btn" onclick="start(0)">先攻で始める</button><button class="btn o" onclick="start(1)">後攻で始める</button></div><details class="pnl" open><summary>ルール</summary><p>HPは両者とも70。<br><b>回復</b>：山札から引くとHPが3回復します（最大HPまで。連続で引いたら2回目以降は回復なし）。<br><b>手札上限</b>：10枚まで（10枚のときは引けません）。<br><b>マーク制限</b>：前回自分が出したマークは、続けて出せません。<br>選んだ枚数の手札から始め、毎ターン「カードを1枚出して攻撃」か「山札から1枚引く」を選びます。ダメージはカードの数字×相性です。</p><p>相性は相手が最後に出したマークで決まります。♣→♦、♦→♥、♥→♠、♠→♣は1.5倍、逆向きは半減、それ以外と最初の攻撃は等倍です。</p><p>攻撃を受けたとき、手札を1枚捨てるとシールドで防げます（3回まで）。ジョーカー（2枚）は相性に関係なく15ダメージ固定で、シールドでは防げません。自分の番にジョーカーを1枚捨てて、攻撃の代わりにシールドを1回分回復することもできます（最大3回まで）。HPが0、または手札が尽きたら負け。山札が尽きたら引き分けです。</p></details>`;return}
+ const tg=G.last[1],my=G.turn===0&&!G.over&&!G.pend,pk=G.pend&&G.pend.pick;
+ let ctl='';
+ if(G.over)ctl=`<div class="msg">${G.msg}</div><button class="btn" onclick="G=null;render()">もう一度遊ぶ</button>`;
+ else if(G.pend&&!pk)ctl=`<div class="msg dng">相手の攻撃 ${fmt(G.pend.d)}ダメージ。シールドを使いますか？（手札1枚を消費。どのカードでも結果は同じ）</div><button class="btn" onclick="shield(1)">使う</button><button class="btn o" onclick="shield(0)">受ける</button>`;
+ else if(pk)ctl=`<div class="msg">捨てる手札を1枚選んでください<br><small class="mut">どのカードでも、防げる効果は同じです（数字・マークは関係なし）</small></div><button class="btn o" onclick="G.pend.pick=false;render()">戻る</button>`;
+ else if(my)ctl=`<div class="msg">あなたの番：カードを出すか、山札から引く。前回と同じマークは出せません（山札${G.deck.length}枚）</div><button class="btn o" ${G.h[0].length>=10?'disabled ':''}onclick="draw(0)">山札から引く${G.pd[0]?'（連続のため回復なし）':'（HP+3）'}</button>${G.h[0].length>=10&&!G.h[0].some(c=>ok(0,c))?'<button class="btn o" onclick="pass0()">パス</button>':''}${G.sh[0]<3&&G.h[0].some(c=>c.s==='J')?'<button class="btn o" onclick="jheal(0)">ジョーカーでシールド回復（+1回）</button>':''}`;
+ else ctl=`<div class="msg mut">コンピュータが考え中…</div>`;
+ const cards=G.h[0].map((c,i)=>{const d=dmg(c,tg),m=mult(c.s,tg),ar=m>1?'▲':m<1?'▼':'';
+  return `<button class="c ${c.s==='♦'||c.s==='♥'?'r':''} ${pk?'pick':''}" ${(my&&ok(0,c))||pk?'':'disabled'} onclick="tap(${i})">${lab(c)}<small>${pk?'どれでも同じ':fmt(d)+' '+ar}</small></button>`}).join('');
+ A.innerHTML=info(1)+`<div class="pnl log">${G.log.map(t=>`<div>${t}</div>`).join('')}</div>`+info(0)+`<div class="pnl${G.pend?' hit':''}">${ctl}</div><div class="hand">${cards}</div>`+rules()}
+render();
+</script></body></html>
