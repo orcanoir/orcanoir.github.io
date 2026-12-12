@@ -1,7 +1,7 @@
 body {
     background-color: #f0f8ff;
     font-family: sans-serif;
-    text-align: left;
+    
 }
 
 h1 {
@@ -13,4 +13,11 @@ h1 {
 p {
     color: #333333;
     font-size: 18px;
+    text-align: left;
+}
+
+ul {
+    color: #333333;
+    font-size: 18px;
+    text-align: left;
 }
