@@ -1,10 +1,11 @@
+
 body {
     background-color: #f0f8ff;
     font-family: sans-serif;
-    
+    text-align: left;
 }
 
-h1 {
+h1.title {
     color: blue;
     font-size: 36px;
     text-align: center;
@@ -16,22 +17,7 @@ p {
     text-align: left;
 }
 
-ul {
-    color: #333333;
-    font-size: 18px;
-    text-align: left;
+img {
+    display: block;
+    margin: 0 auto;
 }
-
-p {
-    color: #333333;
-    font-size: 18px;
-    text-align: left;
-}
-
-ul {
-    color: #333333;
-    font-size: 18px;
-    text-align: left;
-}
-
-
