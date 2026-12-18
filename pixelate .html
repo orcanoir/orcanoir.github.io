@@ -1,0 +1,1039 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>範囲指定モザイク</title>
+<meta name="claude:search" content="画像の好きな範囲をドラッグで指定して、濃さを調整しながらモザイクをかける画像編集ツール。四角と楕円、複数領域、拡大して細かく位置合わせ、モザイク指定と移動と顔の自動検出のモード切り替え、数値での位置指定、元に戻す、PNG/JPEG保存に対応。画像は端末内だけで処理される。別名: モザイク加工、ぼかし、目隠し、ピクセレート。">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+JP:wght@400;500;700&display=swap">
+<style>
+/* Layout: wide image stage on the left, narrow inspector on the right; inspector stacks under the stage on phones. */
+:root {
+  --bg: #f3f4f7;
+  --panel: #ffffff;
+  --stage: #e4e7ed;
+  --fg: #1a1e27;
+  --muted: #5b6372;
+  --line: #d6dae2;
+  --accent: #2c56d6;
+  --accent-fg: #ffffff;
+  --accent-soft: #e5ebfb;
+  --danger: #b3261e;
+  --font-body: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12141a;
+    --panel: #1b1e26;
+    --stage: #0d0f13;
+    --fg: #e8eaf1;
+    --muted: #9aa2b2;
+    --line: #2d323d;
+    --accent: #86a3ff;
+    --accent-fg: #0e1426;
+    --accent-soft: #232b45;
+    --danger: #ff8a80;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12141a;
+  --panel: #1b1e26;
+  --stage: #0d0f13;
+  --fg: #e8eaf1;
+  --muted: #9aa2b2;
+  --line: #2d323d;
+  --accent: #86a3ff;
+  --accent-fg: #0e1426;
+  --accent-soft: #232b45;
+  --danger: #ff8a80;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.6;
+  padding-block: 20px 32px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.app { max-width: 1160px; margin: 0 auto; display: grid; gap: 16px; }
+.top { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; }
+.top h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: 0.02em; text-wrap: balance; }
+.top p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.btn {
+  font: inherit; font-weight: 500; color: var(--fg);
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+  padding: 7px 14px; cursor: pointer; min-height: 36px;
+}
+.btn:hover:not(:disabled) { border-color: var(--accent); }
+.btn:disabled { opacity: 0.45; cursor: default; }
+.btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.btn.danger { color: var(--danger); }
+.btn.small { min-height: 30px; padding: 4px 10px; font-size: 13px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.work { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.work > * { min-width: 0; }
+@media (max-width: 860px) { .work { grid-template-columns: minmax(0, 1fr); } }
+
+.stagebox {
+  background: var(--stage); border: 1px solid var(--line); border-radius: 8px;
+  padding: 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-height: 260px; overflow: hidden;
+}
+.stagebox.drop { outline: 2px dashed var(--accent); outline-offset: -6px; }
+#host { width: 100%; display: block; overflow: auto; overscroll-behavior: contain; }
+.stage { position: relative; padding: 14px; width: fit-content; margin: 0 auto; line-height: 0; touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; }
+.stage canvas { display: block; border-radius: 2px; }
+.layer { position: absolute; inset: 14px; pointer-events: none; }
+.rg { position: absolute; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(0, 0, 0, 0.35); }
+.rg.ell { border-radius: 50%; }
+.rg.sel { border-color: #5b86ff; box-shadow: 0 0 0 1px #fff, inset 0 0 0 1px #fff; }
+.rg .tag {
+  position: absolute; left: 4px; top: 4px; min-width: 20px; padding: 0 5px; text-align: center;
+  font: 500 11px/18px var(--font-mono); color: #fff; background: rgba(0, 0, 0, 0.65); border-radius: 3px;
+}
+.rg.sel .tag { display: none; }
+.hd { position: absolute; width: 12px; height: 12px; background: #fff; border: 2px solid #3d68ee; border-radius: 2px; transform: translate(-50%, -50%); }
+.hd.nw { left: 0; top: 0; } .hd.n { left: 50%; top: 0; } .hd.ne { left: 100%; top: 0; }
+.hd.e { left: 100%; top: 50%; } .hd.se { left: 100%; top: 100%; } .hd.s { left: 50%; top: 100%; }
+.hd.sw { left: 0; top: 100%; } .hd.w { left: 0; top: 50%; }
+
+.meta { display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: space-between; color: var(--muted); font-size: 12px; }
+.meta span { font-family: var(--font-mono); }
+#status { min-height: 1.6em; }
+
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; display: grid; gap: 18px; }
+.sec { display: grid; gap: 10px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.sec > h2, legend { margin: 0; padding: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: var(--muted); }
+fieldset:disabled { opacity: 0.5; }
+.hint { margin: 0; padding: 10px 12px; background: var(--accent-soft); border-radius: 6px; font-size: 13px; }
+
+.row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.val { font-family: var(--font-mono); font-weight: 500; }
+input[type="range"] { width: 100%; accent-color: var(--accent); margin: 4px 0 0; }
+.scale { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.seg .btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--fg); font-weight: 700; }
+.nums { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.nums label { display: grid; gap: 2px; font-size: 12px; color: var(--muted); }
+.nums input, select {
+  font: 500 14px var(--font-mono); color: var(--fg); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; width: 100%; min-height: 34px;
+}
+select { font-family: var(--font-body); }
+.list { display: grid; gap: 6px; }
+.item {
+  display: flex; justify-content: space-between; gap: 8px; align-items: baseline; text-align: left;
+  font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
+  padding: 6px 10px; cursor: pointer; width: 100%;
+}
+.item[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.item .m { font: 400 12px var(--font-mono); color: var(--muted); white-space: nowrap; }
+.empty { margin: 0; color: var(--muted); font-size: 13px; }
+.save { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.fallback { display: grid; gap: 8px; }
+.fallback img { max-width: 100%; border-radius: 4px; border: 1px solid var(--line); }
+.fallback p { margin: 0; font-size: 12px; color: var(--muted); }
+.note { margin: 0; font-size: 12px; color: var(--muted); }
+.seg.three { grid-template-columns: 1fr 1fr 1fr; }
+.zoombar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.zoombar input[type="range"] { flex: 1 1 130px; min-width: 100px; width: auto; margin: 0; }
+.zoombar .val { min-width: 3.2em; text-align: right; font-size: 13px; }
+.modes .btn { min-height: 40px; padding: 6px 4px; white-space: nowrap; font-size: 13px; }
+.seg.modes { grid-template-columns: repeat(3, 1fr); }
+.facebar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.facebar .frow { display: flex; flex-wrap: wrap; gap: 8px; }
+.facebar .frow .btn { flex: 1 1 auto; }
+.facebar select { width: 100%; min-width: 0; max-width: 100%; }
+.facebar .note { line-height: 1.5; }
+.rg.auto:not(.sel) { border-style: dashed; }
+.movemode .layer { opacity: 0.45; }
+.movemode .stage { cursor: grab; }
+details.more { border: 1px solid var(--line); border-radius: 6px; padding: 0 10px; }
+details.more > summary { cursor: pointer; padding: 8px 0; font-size: 13px; font-weight: 500; }
+details.more[open] > summary { margin-bottom: 4px; }
+details.more > .nums { margin-bottom: 10px; }
+details.more > .btn { width: 100%; margin-bottom: 10px; }
+.btn, .item, summary { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+#peek { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.stage { -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+html { -webkit-text-size-adjust: 100%; }
+@media (pointer: coarse) { .hd { width: 24px; height: 24px; border-radius: 5px; } }
+@media (max-width: 860px) {
+  body { padding-block: 12px 16px; }
+  .app { gap: 10px; }
+  .top h1 { font-size: 18px; }
+  .top p { display: none; }
+  .actions { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); }
+  .actions .btn { min-height: 44px; padding: 8px 6px; font-size: 13px; display: flex; align-items: center; justify-content: center; text-align: center; }
+  .work { gap: 12px; }
+  .stagebox { padding: 8px; min-height: 0; }
+  .meta { font-size: 11px; }
+  .meta span { overflow-wrap: anywhere; }
+  .panel { padding: 14px; gap: 16px; }
+  #inspector {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; margin: 0;
+    background: var(--panel); border-top: 1px solid var(--line); box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.14);
+    padding-top: 12px;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    gap: 10px; max-height: 58vh; overflow-y: auto;
+  }
+  #inspector legend { display: none; }
+  #inspector:disabled { opacity: 1; }
+  #inspector:disabled > :not(legend):not(.hint) { display: none; }
+  #inspector .hint { text-align: center; }
+  input[type="range"] { height: 34px; margin: 0; }
+  .btn.small { min-height: 44px; }
+  .nums input, select { font-size: 16px; min-height: 44px; }
+  .item { min-height: 44px; align-items: center; }
+  .save { grid-template-columns: 1fr; }
+  .save .btn { min-height: 48px; }
+}
+html{color-scheme:light}
+body{margin:0}
+</style>
+
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div>
+      <h1>範囲指定モザイク</h1>
+      <p>画像の中で隠したい場所をドラッグで選び、濃さを決めてモザイクをかけます。</p>
+    </div>
+    <div class="actions">
+      <label class="btn" for="file" role="button" tabindex="0" id="openBtn">画像を開く</label>
+      <input id="file" type="file" accept="image/*" hidden>
+      <button class="btn" id="undo" type="button" disabled>元に戻す</button>
+      <button class="btn" id="peek" type="button" title="押している間だけモザイクを外して見比べます">長押しで元画像</button>
+    </div>
+  </header>
+
+  <div class="work">
+    <section class="stagebox" id="stagebox" aria-label="画像の編集エリア">
+      <div class="seg modes" role="group" aria-label="操作モード">
+        <button class="btn" type="button" id="modeMosaic" aria-pressed="true" title="ドラッグでモザイクの範囲を作る・動かす・変形する">モザイク指定</button>
+        <button class="btn" type="button" id="modeMove" aria-pressed="false" title="ドラッグで画像を動かす(PCはスペースキー押しながらでも可)">移動</button>
+        <button class="btn" type="button" id="modeFace" aria-pressed="false" title="顔を探して、見つかった顔にモザイクをかける">顔を自動検出</button>
+      </div>
+      <div class="zoombar" role="group" aria-label="拡大">
+        <button class="btn small" type="button" id="zout" aria-label="縮小">−</button>
+        <input id="zoom" type="range" min="0" max="100" step="1" value="0" aria-label="拡大率">
+        <button class="btn small" type="button" id="zin" aria-label="拡大">＋</button>
+        <span class="val" id="zval">×1.0</span>
+        <button class="btn small" type="button" id="zsel" title="選択中の範囲を大きく表示します">範囲に拡大</button>
+        <button class="btn small" type="button" id="zfit">全体</button>
+      </div>
+      <div id="host">
+        <div class="stage" id="stage" tabindex="0" aria-label="画像。ドラッグして範囲を指定">
+          <canvas id="cv" width="10" height="10"></canvas>
+          <div class="layer" id="layer"></div>
+        </div>
+      </div>
+      <div class="facebar" id="facebar" hidden>
+        <div class="frow">
+          <button class="btn primary small" type="button" id="faceRun">顔を検出</button>
+          <button class="btn small danger" type="button" id="faceClear">自動分を全削除</button>
+        </div>
+        <select id="faceSens" aria-label="検出の感度">
+          <option value="std">感度: 標準</option>
+          <option value="high">感度: 高(小さい顔も探す)</option>
+          <option value="strict">感度: 低(誤検出を減らす)</option>
+        </select>
+        <p class="note">正面向きの顔を探します。見逃しや誤検出があるので、結果を確認してください。</p>
+      </div>
+      <div class="meta">
+        <span id="info">&nbsp;</span>
+        <p id="status" role="status" aria-live="polite" style="margin:0"></p>
+      </div>
+    </section>
+
+    <aside class="panel" aria-label="モザイクの設定">
+      <fieldset class="sec" id="inspector" disabled>
+        <legend>選択中の範囲</legend>
+        <p class="hint" id="hint" hidden>画像の上をドラッグ(スマホは指でなぞる)して範囲を指定します。細かく合わせたいときは、2本指のピンチか拡大バーで拡大できます。</p>
+        <div>
+          <div class="row"><label for="level">濃さ</label><span class="val"><span id="levelVal">45</span>%</span></div>
+          <input id="level" type="range" min="1" max="100" step="1" value="45">
+          <div class="scale"><span>弱い(細かい)</span><span id="blockInfo" class="val"></span><span>強い(粗い)</span></div>
+        </div>
+        <div class="seg three" role="group" aria-label="範囲の形">
+          <button class="btn small" type="button" data-shape="rect" aria-pressed="true">四角</button>
+          <button class="btn small" type="button" data-shape="ellipse" aria-pressed="false">楕円</button>
+          <button class="btn small danger" type="button" id="del">削除</button>
+        </div>
+        <details class="more">
+          <summary>位置を数値で指定 / 全範囲に適用</summary>
+          <div class="nums">
+            <label for="fx">左端 X (px)<input id="fx" type="number" inputmode="numeric" step="1"></label>
+            <label for="fy">上端 Y (px)<input id="fy" type="number" inputmode="numeric" step="1"></label>
+            <label for="fw">幅 (px)<input id="fw" type="number" inputmode="numeric" step="1"></label>
+            <label for="fh">高さ (px)<input id="fh" type="number" inputmode="numeric" step="1"></label>
+          </div>
+          <button class="btn small" type="button" id="applyAll">この濃さを全範囲に</button>
+        </details>
+      </fieldset>
+
+      <div class="sec">
+        <h2>範囲の一覧</h2>
+        <div class="list" id="list"></div>
+        <p class="empty" id="emptyList">まだ範囲がありません。</p>
+      </div>
+
+      <div class="sec">
+        <h2>保存</h2>
+        <div class="save">
+          <select id="fmt" aria-label="保存形式">
+            <option value="png">PNG(劣化なし)</option>
+            <option value="jpg">JPEG(軽い)</option>
+          </select>
+          <button class="btn primary" id="save" type="button">保存する</button>
+        </div>
+        <div class="fallback" id="fallback" hidden>
+          <p>この表示では直接保存できません。下の画像を右クリックまたは長押しして保存してください。</p>
+          <img id="fbImg" alt="モザイク加工後の画像">
+        </div>
+        <p class="note">画像はこのページ内でだけ処理され、外部には送信されません。</p>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script type="application/json" id="lbpdata">{"w":24,"h":24,"f":[[0,0,3,5],[0,0,4,2],[0,0,6,3],[0,1,2,3],[0,1,3,3],[0,1,3,7],[0,4,3,3],[0,11,3,4],[0,12,8,4],[0,14,4,3],[1,0,5,3],[1,1,2,2],[1,3,3,1],[1,7,4,4],[1,12,2,2],[1,13,4,1],[1,14,4,3],[1,17,3,2],[2,0,2,3],[2,1,2,2],[2,2,4,6],[2,3,4,4],[2,7,2,1],[2,11,2,3],[2,17,3,2],[3,0,2,2],[3,1,7,3],[3,7,2,1],[3,7,2,4],[3,18,2,2],[4,0,2,3],[4,3,2,1],[4,6,2,1],[4,6,2,5],[4,7,5,2],[4,8,4,3],[4,18,2,2],[5,0,2,2],[5,3,4,4],[5,6,2,5],[5,9,2,2],[5,10,2,2],[6,3,4,4],[6,4,4,3],[6,5,2,3],[6,5,2,5],[6,5,4,3],[6,6,4,2],[6,6,4,4],[6,18,1,2],[6,21,2,1],[7,0,3,7],[7,4,2,3],[7,9,5,1],[7,21,2,1],[8,0,1,4],[8,5,2,2],[8,5,3,2],[8,17,3,1],[8,18,1,2],[9,0,5,3],[9,2,2,6],[9,5,1,1],[9,11,1,1],[9,16,1,1],[9,16,2,1],[9,17,1,1],[9,18,1,1],[10,5,1,2],[10,5,3,3],[10,7,1,5],[10,8,1,1],[10,9,1,1],[10,10,1,1],[10,10,1,2],[10,14,3,3],[10,15,1,1],[10,15,2,1],[10,16,1,1],[10,16,2,1],[10,17,1,1],[10,21,1,1],[11,3,2,2],[11,5,1,2],[11,5,3,3],[11,5,4,6],[11,6,1,1],[11,7,2,2],[11,8,1,2],[11,10,1,1],[11,10,1,2],[11,15,1,1],[11,17,1,1],[11,18,1,1],[12,0,2,2],[12,1,2,5],[12,2,4,1],[12,3,1,3],[12,7,3,4],[12,10,3,2],[12,11,1,1],[12,12,3,2],[12,14,4,3],[12,17,1,1],[12,21,2,1],[13,6,2,5],[13,7,3,5],[13,11,3,2],[13,17,2,2],[13,17,3,2],[13,18,1,2],[13,18,2,2],[14,0,2,2],[14,1,1,3],[14,2,3,2],[14,7,2,1],[14,13,2,1],[14,13,3,3],[14,17,2,2],[15,0,2,2],[15,0,2,3],[15,4,3,2],[15,4,3,6],[15,6,3,2],[15,11,3,4],[15,13,3,2],[15,17,2,2],[15,17,3,2],[16,1,2,3],[16,3,2,4],[16,6,1,1],[16,16,2,2],[17,1,2,2],[17,1,2,5],[17,12,2,2],[18,0,2,2]],"s":[{"t":-0.7521,"d":[46,4227836587,4294945727,2868847283,3019842091,4294945711,4294950911,587145899,4294943291,-0.6543,0.8889,13,4131454530,3525373538,4284940287,4294705151,3780509442,4101373943,4294443007,4294967295,-0.7739,0.7279,2,3931030506,3401763627,2957019286,4158059402,1088782736,4160749570,3553422335,4293376959,-0.7069,0.6762]},{"t":-0.4872,"d":[84,2147483647,1946124287,3758096383,2147450879,738132490,1061101567,243204619,2147446655,-0.8084,0.7686,21,2147483647,263176079,1879048191,254749487,1879048191,4160714751,4026531839,801111999,-0.7698,0.6593,106,4196857024,1610939566,4009482896,3444956915,4105632924,2623012863,3723940601,4294705151,-0.7507,0.5445,48,3496276720,4294836221,1095771153,4057823223,4294901727,4294967295,4078239551,4225761247,-0.7776,0.5465]},{"t":-1.1592,"d":[47,4294945711,4294946747,4194149034,3556713122,4294946735,4294930431,4143950506,4160728747,-0.5602,0.7743,12,4008964079,183435247,4025972682,3873636351,3892281215,1090387966,4008181751,3892314111,-0.6125,0.6978,26,4244620284,970882927,4244503804,4293713919,4160749045,4244602783,4261347304,4122476543,-0.6114,0.6538,8,4294967023,4159700975,1877977738,2206723878,4160749309,2146926575,4276056654,1095231247,-0.6854,0.5403]},{"t":-0.7562,"d":[96,4294966023,1870659519,4273995694,4227334143,4160716565,2004875127,4294967046,4143971327,-0.4051,0.7584,33,3426805072,4218157034,4290705151,4294967039,1465211989,4026007423,4292311027,4294443007,-0.7388,0.5341,57,4294954479,4294967247,3753863918,4294814346,4294928303,4294946815,4293813420,4222488320,-0.6583,0.5339,125,4025483135,3841982335,3975151116,2700935166,4294965185,3304849405,3805992000,3774019555,-0.5981,0.5324,53,557787431,670265215,2952773631,3219075071,1998528318,1056964607,4261396319,4294967295,-0.6499,0.4913]},{"t":-0.8085,"d":[60,3758093588,880195381,4278124508,4273995775,4118280020,4126539637,4278190036,4261412670,-0.5278,0.6946,7,4294967295,4231985767,3204376166,805330978,4286578469,4253021509,4294927719,3763848311,-0.5207,0.633,98,3569679948,1347747543,4294114807,4278157303,1489881036,4127064055,4294967295,4294967295,-0.7516,0.4232,44,4294934519,1006582562,4294967231,935312171,4286578687,3216769023,4294967295,733886267,-0.7639,0.4124,24,4209492591,2138828511,3258530542,817625855,1123369029,4236170487,3281498815,4100453887,-0.5124,0.5792]},{"t":-0.555,"d":[42,4294949887,4294946815,4026509499,4160727803,4294949823,4294967295,4294945467,4294945450,-0.3763,0.7298,6,3489656559,2196704938,4025462571,682502698,2147483519,1740574719,3204448063,4026494911,-0.5353,0.5659,61,4227857618,4294961151,4294967288,4207082712,4294946815,3221204991,4244111080,4278117600,-0.5678,0.4961,123,4156538663,1002418167,2935959051,2386296831,2948281378,910098423,2935956776,2948595639,-0.5706,0.4572,9,4205828783,4290770943,1256531674,2964301870,1216308261,4258776663,33498198,4143170663,-0.5345,0.4672]},{"t":-0.8776,"d":[105,1073769576,206601725,4260953847,4261412863,3505453292,4193582975,3604742143,4294703103,-0.77,0.5944,30,2862626299,3471343615,4294918143,4260675572,4025483261,2952200191,3216769023,4293689341,-0.5044,0.6151,35,3227582256,4099209087,3858218871,4160749565,4244111308,4294967167,4294967295,4294967295,-0.6808,0.4667,119,832534325,4260855741,4268916735,3871307775,4026498932,2105014143,4292853052,4277600111,-0.4928,0.5402,82,3205527408,3214442431,2143059967,4293853175,3154018292,4294967293,4292605940,4294227780,-0.6445,0.4228]},{"t":-1.1139,"d":[52,3220895743,3220963327,4294967295,3014831866,4289642479,4294967295,3959418814,582134442,-0.5308,0.6258,99,3588029900,3589603228,3754950572,3724472269,3724336637,3707109333,4261339132,4259119103,-0.5228,0.505,18,2259337203,42119158,4026464243,4293295852,261017599,1325432815,1954394111,3489660847,-0.4984,0.5106,111,4012437808,2736894208,1426018736,4124440848,3748134809,4289854259,4260723921,3724539367,-0.4991,0.5061,92,1016332500,3688665589,915094269,3214881247,2457940152,2933367016,2147318747,1067975613,-0.5695,0.446,51,3638547130,4279554262,4153367762,3691531460,1505950458,3507410350,4215143858,2968768162,-0.659,0.3616]},{"t":-0.8244,"d":[28,3393375520,4093050879,4294967034,4227596287,4151655184,4294443007,4253024118,4294967295,-0.4973,0.6027,112,4290459445,3883626367,4026529783,4227465151,4277616437,4294934395,4223622981,4294937919,-0.4383,0.5966,69,4219072511,4177587858,4055903709,4282428796,1485072126,2076233213,2123118847,801906927,-0.6386,0.3978,19,3471486883,786628589,4278091247,2930704382,242165211,1315930109,3598698463,3839884467,-0.5513,0.4282,73,3773555328,6746762,2898731010,2256531182,4109354787,57669627,4151834419,3253731323,-0.6419,0.355,126,3816813427,1076028979,2649071681,1365298272,3737108223,3955195823,1442574528,3236165235,-0.4842,0.4668,45,4048616892,2644565248,2684354551,3506566600,1467604861,4292179899,1476263935,4290485947,-0.5856,0.3879]},{"t":-1.2237,"d":[114,4294942477,1572863935,4278157303,4227858431,2146778388,1433927541,4026358852,4260102091,-0.2518,0.7089,97,4293125937,4160696247,4294934527,4289199927,4293850621,4294965111,4294959065,4261363969,-0.4303,0.5283,25,2935459707,2934374206,3221188567,4025413484,3485454319,1744707583,4253007863,4160208318,-0.426,0.5441,34,729753407,4160696307,3154059967,4059766519,658456383,2147467263,3154066367,4294950911,-0.5606,0.4221,134,3984586743,3874291701,4101961824,3941399167,1205338070,3304587260,887604324,3874422770,-0.5193,0.44,16,2867847935,1978920959,4007847562,3807898350,114759245,3754389245,3587457037,3623306843,-0.5013,0.457,74,3556503534,3405018015,3966665348,4173134846,3152309012,2431390737,2146417353,4294704111,-0.4631,0.479]},{"t":-0.5544,"d":[113,4218738516,4294901758,4294967295,4227792895,4294819289,4294967263,4294745500,4022124372,-0.395,0.6082,110,369147696,2669735184,2138570036,4293777396,790708019,3082354169,799948719,4290510813,-0.4856,0.4785,37,784215839,4004952055,536832799,3891982333,2952552305,3456102399,4294790527,4026511167,-0.462,0.499,41,3808548608,4123051969,3954672396,4294945358,3775201264,3522216124,4221871236,3709644673,-0.6421,0.3624,117,4261412343,3819634671,2871503472,2217736875,4290117627,2214461371,4075934368,3223051947,-0.482,0.4632,65,3460836828,4160749820,2945653213,3221163737,3675053532,2845835452,2908076975,2315848873,-0.4466,0.5062,56,4009717517,1912569855,4294950766,2563944426,3133063150,2952789999,4026527662,2830888588,-0.5191,0.4441]},{"t":-0.7162,"d":[20,1246232575,1078001186,4284940239,60102,4017618943,4251320309,3084386143,1195769615,-0.4324,0.5664,15,3516383724,3682046190,3716191406,4290930818,2348386799,3130200726,2308280287,4282863697,-0.4589,0.4547,129,3221207851,2013231743,2931797743,3212508095,2880680747,868185983,2938833707,3217031039,-0.5219,0.4111,102,4210818931,2201549574,3090117024,564290299,4227846075,2952789946,2985771394,3518232499,-0.492,0.4327,88,4269272838,67104495,4004751018,4126404259,2083877442,1702788383,4150775332,4060085134,-0.4495,0.4449,59,3436986460,904682741,2682699775,232279415,1550862252,3720142075,3937586408,4290387887,-0.5181,0.3889,27,4196417856,4157128896,494928389,4048953666,939541351,3098894946,3674363747,2137216273,-0.6081,0.3333]},{"t":-0.6744,"d":[29,4143972095,2071191945,2992815670,536934335,3235958359,914128709,1147328110,4026597371,-0.179,0.6606,128,4160457817,1610575703,2952790007,1861484541,3187133508,1577058173,3961408728,4158648255,-0.3681,0.514,70,4294967295,1060154476,3203982772,3664048772,3755474421,779616255,3455398872,4294966975,-0.3217,0.6172,4,4025404911,4009937390,3503882946,4277043520,235286671,1275504943,1344390399,3328690407,-0.4373,0.4358,76,17825984,3547338877,595427229,1474759671,575672208,2610961758,872217086,3139109019,-0.4405,0.4601,124,3958374257,1873735591,3472735674,3939172058,3824146427,2297429887,3237834912,3279682291,-0.4294,0.4452,54,3460755166,3701272575,3972825039,3930074796,3343937757,3992842175,2679861243,4215717531,-0.3973,0.4855,95,1342144479,2147431935,4261412735,4294919423,3439281384,4294967295,1988052447,536827383,-0.7055,0.2698]},{"t":-1.2042,"d":[39,1431368960,4111529360,3757964797,4157470199,1560590321,4210356215,4292870103,4294966783,-0.5906,0.5102,120,2649707605,2105491231,2130706431,1458995007,4286399760,4252483413,4261187293,4273962879,-0.4449,0.4491,89,3682586274,3789160358,3932939780,3841982190,275854917,1920431639,4282366735,4160745471,-0.4694,0.4061,14,3489394143,4294967135,3740794617,3764447808,4278187855,2000682871,4261363021,4143970167,-0.36,0.5056,67,6192,435166195,1467449341,2046691505,2686473521,4290211567,3211804671,4223601659,-0.446,0.4132,86,4253278081,4291686262,1853357967,3874254661,3879043007,4024758088,3206674183,3469656064,-0.4466,0.4135,80,4177576180,4252763900,2080374461,4294778587,3752959131,3938135356,3203841951,3221170399,-0.3395,0.5659,75,4018137247,1378714472,2952785345,757272098,1073740607,4012768055,3879205747,170896931,-0.5347,0.3584,55,3498891471,4171800447,2113667055,4077436875,3187535102,4294950911,3488607487,3903778525,-0.4379,0.4124]},{"t":-0.8402,"d":[71,3404720674,15525883,3807276810,47116238,3082647397,3003119615,4226807406,3825137375,-0.2671,0.6014,31,2933786611,2396958455,3204378485,4009557225,3220951031,3454523391,2147221487,4294705151,-0.415,0.4671,40,1426190596,1899364271,2142731795,4152359791,3786734844,4273403903,4253007295,4294967231,-0.4986,0.372,109,4093629331,10543906,4058469200,3548771699,1974565825,4279762881,921907633,4104908987,-0.4569,0.3966,130,3699940564,3638565368,4026318061,3723476597,3854366904,4294834165,3936156344,2290878650,-0.4771,0.3863,66,941674740,3187085182,1332789109,4227276281,2934503603,2738354866,3685858750,733546933,-0.4878,0.3779,49,4277852351,4054905822,1552871558,4212191692,3362573452,2986422407,3762331818,4195924939,-0.3722,0.4994,133,3639061290,1405502603,3355762132,1884929228,3796108074,559417357,2366407851,4008702911,-0.3934,0.477,0,3959129519,1860677295,4294967206,2348781070,931096183,251612987,2013265917,3623735099,-0.4323,0.4342,103,37769424,4157194616,374692301,2002666345,3758791102,2650482568,807009019,1069089930,-0.4993,0.3665]},{"t":-1.1974,"d":[43,4294961791,2147462911,2143265466,4290456226,4294950846,4294967039,4093618856,4223634090,-0.331,0.5625,90,4158125028,3795636555,2015250980,4207860170,3653301552,3506442657,3147102504,4160074733,-0.5267,0.3704,104,4148166416,2514598741,2111170033,4154062612,4278189745,2348285411,2648503701,3455835349,-0.4172,0.454,85,3462913262,3313303533,3992977015,3716153215,3362648296,2297560573,4261412095,4225761279,-0.4557,0.3704,24,4176474879,3085940471,1119023838,2960653943,1112948738,3997647983,1378887291,4155498103,-0.4183,0.4267,78,2580584668,4292613592,4182872337,3745354204,2727908536,2576416832,3952652284,3219995069,-0.3625,0.4685,5,4209747594,316836394,4294934017,1904970288,2117267315,4034065527,3673505537,4206359526,-0.4743,0.369,11,4000313255,3941363711,2653807610,4244635375,2214067419,1145569279,4151834583,4142923259,-0.3666,0.458,32,1887453658,3656421584,2416990477,4260646324,3223899313,3633621880,3711629019,1060190561,-0.4568,0.3895]},{"t":-0.5733,"d":[122,3300904000,1088745462,3976130180,3975085919,1102566613,1165490103,4173287602,4160223167,-0.4055,0.5488,68,4009734063,3755974389,1811935199,3925733291,4294966767,4294946703,4294946791,2733565442,-0.3788,0.4532,58,2959721664,1968917183,1940861695,536816369,3068895929,3724059120,457026619,1000020667,-0.4258,0.4203,94,2934648577,2315169399,4244532047,4276320823,3686088004,3489660605,4025663052,4277127129,-0.4561,0.4003,87,2062765935,4294950847,3019886575,4294950890,45764335,3204415231,3522120959,3724502974,-0.4315,0.4086,127,3758071275,1080817663,3556733008,3329488587,2212199327,1290855887,1993822934,3304585687,-0.4175,0.425,3,3476024271,168730891,4001356868,4215717942,669224671,621166734,1086506807,1473768907,-0.4321,0.4091,79,4226071600,4227859560,2880651417,3453291128,3675123952,3114356765,3212976827,1043203389,-0.5018,0.3703,116,4240965162,3751481577,2170084874,2857521438,4179350222,3099179905,3198942930,2154494851,-0.5038,0.3565]},{"t":-0.4893,"d":[132,4227854085,2003808111,1862135111,846461923,4294964544,2002237273,4021812544,1937223539,-0.2448,0.569,62,1179423888,4216902356,3683127741,3755799397,3005608936,2644157188,3402426797,2862139612,-0.4633,0.3588,23,4009754591,4216516535,3638755265,4030917186,4267179871,2960617335,3747304315,4159170372,-0.3731,0.429,77,341863476,403702016,3744378879,1600194541,3214276561,951127993,2906386347,3141249823,-0.3659,0.4556,22,3708086594,4090135784,4194322700,4255647746,3103816502,705692513,457203315,4219160339,-0.5214,0.3221,72,3878420426,545911370,3621251104,3519407842,4030853698,139424,4111597314,4090492655,-0.4289,0.4005,50,3268462276,3705275142,2554467359,2731196799,1348491006,4234256583,3185113807,3661057883,-0.4622,0.3833,108,2846094992,3817072256,2516576688,3522549169,2505043880,2682910115,3489660603,2879125183,-0.3712,0.4613,92,407905424,3712517308,52654751,4293672824,4009863571,4220334290,1871559083,1057955850,-0.5181,0.3206]},{"t":-0.5912,"d":[81,4112,3035403471,3448295868,4194064836,1838164148,4220813544,4204313308,3220703400,-0.2593,0.5873,1,4009750511,3471760319,4293881707,4293885950,1207959293,1157103471,2097133565,4292870127,-0.3801,0.4719,121,4294954831,3758092127,2147478367,2130706303,4257201804,3428842829,3976184968,2902458111,-0.3509,0.5095,38,2147449663,4294946555,4278172539,1945873146,4294950586,4294967295,4286560955,4227304255,-0.4069,0.413,17,4139775583,866117231,1651407483,548272812,3815765828,3847224847,1354229504,4033082867,-0.4557,0.354,100,4069647918,4043285231,3802183310,3502625519,3007705601,1393643841,4283693114,4081057775,-0.4118,0.4119,63,3912747174,2292894567,4243562496,3923765738,3371956227,2159665839,2228862553,3252409855,-0.4008,0.4035,101,3667613532,4246672147,1581203952,3858708682,4189699028,2859073851,3656840408,3233860170,-0.5694,0.2965,118,4286568115,1058107691,3673944544,4043963828,4282384381,3720347557,3300569507,2646605275,-0.3195,0.5294,92,3946623484,3216577780,1717960437,364735981,2511125694,4290084159,3837394942,3218016912,-0.3365,0.5067]},{"t":-0.7613,"d":[10,2318305978,4007009692,2635470174,4294185228,43591089,3841329416,1435470000,3217528735,-0.4205,0.5166,131,4227856371,14874979,4152334128,2956044256,2046713291,2227034101,1473503712,3505387459,-0.3763,0.4075,83,4022152995,4293390223,4293848611,3989811176,4293915007,3221153540,3755996142,3939444258,-0.4253,0.3728,135,4294965063,4080481054,3756452538,573747007,4135576325,1994225489,3321229198,4091543291,-0.3602,0.4563,115,4033935608,2964597997,3653106687,1029570301,2988506104,3098817778,2765199518,683139823,-0.4034,0.4161,64,3721973688,4260924668,4294549431,4294856187,2861602028,4275097581,2374027432,3015510233,-0.3621,0.4594,36,3668692199,3679710303,1651946018,805366393,2016559730,3864186447,3495099131,4278386651,-0.3904,0.4381,93,1354797300,3204009693,1976418270,2952465118,2443093404,3100330219,3141445628,3186567822,-0.3591,0.4624,91,68157712,1211368313,3990207773,1063017136,798797750,4019453750,648167355,3149609946,-0.4298,0.4023,107,3748649056,2666397694,4131389352,3757964990,3749510907,2969501651,3914520560,3236493910,-0.5727,0.2996]}]}</script>
+<script>
+/* Face detection: OpenCV frontal-face LBP cascade (BSD licence), evaluated in the page. */
+const FaceFinder = (() => {
+  let model = null;
+  function load() {
+    if (model) return model;
+    const m = JSON.parse(document.getElementById('lbpdata').textContent);
+    const stages = m.s.map((st) => {
+      const n = st.d.length / 11;
+      return { t: st.t, n, feat: Int32Array.from({ length: n }, (_, i) => st.d[i * 11]),
+        sub: Int32Array.from({ length: n * 8 }, (_, i) => st.d[Math.floor(i / 8) * 11 + 1 + (i % 8)] | 0),
+        leaf: Float32Array.from({ length: n * 2 }, (_, i) => st.d[Math.floor(i / 2) * 11 + 9 + (i % 2)]) };
+    });
+    model = { w: m.w, h: m.h, f: m.f, stages };
+    return model;
+  }
+  const BITS = [[0, 128], [1, 64], [2, 32], [5, 16], [8, 8], [7, 4], [6, 2], [3, 1]];
+
+  // gray: Uint8Array(w*h). Returns raw window hits [{x,y,w,h}] in this level's coordinates.
+  function scanLevel(gray, w, h, step, M) {
+    const stride = w + 1, ii = new Int32Array(stride * (h + 1));
+    for (let y = 0; y < h; y++) {
+      let row = 0;
+      for (let x = 0; x < w; x++) { row += gray[y * w + x]; ii[(y + 1) * stride + x + 1] = ii[y * stride + x + 1] + row; }
+    }
+    const nf = M.f.length, offs = new Int32Array(nf * 16);
+    for (let i = 0; i < nf; i++) {
+      const [fx, fy, fw, fh] = M.f[i];
+      for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) offs[i * 16 + r * 4 + c] = (fy + r * fh) * stride + fx + c * fw;
+    }
+    const hits = [], cell = new Int32Array(9);
+    for (let y = 0; y + M.h <= h; y += step) {
+      for (let x = 0; x + M.w <= w; x += step) {
+        const base = y * stride + x;
+        let ok = true;
+        for (let si = 0; si < M.stages.length && ok; si++) {
+          const st = M.stages[si];
+          let sum = 0;
+          for (let k = 0; k < st.n; k++) {
+            const o = st.feat[k] * 16 + 0;
+            for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+              const a = base + offs[o + r * 4 + c], b = base + offs[o + r * 4 + c + 1];
+              const d = base + offs[o + (r + 1) * 4 + c], e = base + offs[o + (r + 1) * 4 + c + 1];
+              cell[r * 3 + c] = ii[e] - ii[b] - ii[d] + ii[a];
+            }
+            const cv = cell[4]; let code = 0;
+            for (let q = 0; q < 8; q++) if (cell[BITS[q][0]] >= cv) code |= BITS[q][1];
+            sum += (st.sub[k * 8 + (code >> 5)] & (1 << (code & 31))) ? st.leaf[k * 2] : st.leaf[k * 2 + 1];
+          }
+          if (sum < st.t) ok = false;
+        }
+        if (ok) hits.push({ x, y, w: M.w, h: M.h });
+      }
+    }
+    return hits;
+  }
+
+  function group(rects, minN, eps) {
+    const n = rects.length, par = Array.from({ length: n }, (_, i) => i);
+    const find = (i) => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
+    const near = (a, b) => {
+      const d = eps * (Math.min(a.w, b.w) + Math.min(a.h, b.h)) * 0.5;
+      return Math.abs(a.x - b.x) <= d && Math.abs(a.y - b.y) <= d && Math.abs(a.x + a.w - b.x - b.w) <= d && Math.abs(a.y + a.h - b.y - b.h) <= d;
+    };
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (near(rects[i], rects[j])) par[find(i)] = find(j);
+    const cl = new Map();
+    rects.forEach((r, i) => { const k = find(i); if (!cl.has(k)) cl.set(k, []); cl.get(k).push(r); });
+    let out = [];
+    cl.forEach((v) => {
+      if (v.length < minN) return;
+      const m = v.reduce((a, r) => ({ x: a.x + r.x, y: a.y + r.y, w: a.w + r.w, h: a.h + r.h }), { x: 0, y: 0, w: 0, h: 0 });
+      out.push({ x: m.x / v.length, y: m.y / v.length, w: m.w / v.length, h: m.h / v.length, n: v.length });
+    });
+    out.sort((a, b) => b.n - a.n);
+    const keep = [];
+    for (const r of out) {
+      const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+      const dup = keep.some((k) => {
+        const ix = Math.max(0, Math.min(r.x + r.w, k.x + k.w) - Math.max(r.x, k.x));
+        const iy = Math.max(0, Math.min(r.y + r.h, k.y + k.h) - Math.max(r.y, k.y));
+        return ix * iy > 0.4 * Math.min(r.w * r.h, k.w * k.h) || (cx > k.x && cx < k.x + k.w && cy > k.y && cy < k.y + k.h);
+      });
+      if (!dup) keep.push(r);
+    }
+    return keep;
+  }
+
+  // source: canvas. opts: minFace (source px), minN (neighbours needed), maxSide (working size), step
+  async function detect(source, opts) {
+    const M = load();
+    const W = source.width, H = source.height;
+    const base = Math.min(1, (opts.maxSide || 1000) / Math.max(W, H));
+    const sMax = Math.min(base, M.w / (opts.minFace || 40)), sMin = M.w / Math.min(W, H);
+    const work = document.createElement('canvas'), wc = work.getContext('2d', { willReadFrequently: true });
+    const raw = [];
+    for (let i = 0; ; i++) {
+      const sc = sMax * Math.pow(0.85, i);
+      if (sc < sMin) break;
+      const lw = Math.max(M.w, Math.round(W * sc)), lh = Math.max(M.h, Math.round(H * sc));
+      work.width = lw; work.height = lh;
+      wc.imageSmoothingEnabled = true; wc.imageSmoothingQuality = 'high';
+      wc.drawImage(source, 0, 0, lw, lh);
+      const px = wc.getImageData(0, 0, lw, lh).data, g = new Uint8Array(lw * lh);
+      for (let k = 0, j = 0; j < g.length; k += 4, j++) g[j] = (px[k] * 77 + px[k + 1] * 150 + px[k + 2] * 29) >> 8;
+      for (const r of scanLevel(g, lw, lh, opts.step || 1, M)) {
+        raw.push({ x: r.x * W / lw, y: r.y * H / lh, w: r.w * W / lw, h: r.h * H / lh });
+      }
+      await new Promise((res) => setTimeout(res, 0));
+    }
+    return group(raw, opts.minN || 5, 0.25);
+  }
+  return { detect, scanLevel, load };
+})();
+</script>
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const cv = $('#cv'), ctx = cv.getContext('2d');
+  const src = document.createElement('canvas'), sctx = src.getContext('2d', { willReadFrequently: true });
+  const stage = $('#stage'), layer = $('#layer'), host = $('#host'), stagebox = $('#stagebox');
+  const MIN = 4;
+  let W = 0, H = 0, srcData = null;
+  let regions = [], selId = null, nextId = 1;
+  let lastLevel = 45, lastShape = 'rect';
+  let history = [], once = false;
+  let showOrig = false, fileName = 'sample';
+  let zoom = 1, baseS = 1, faceDone = false, faceBusy = false;
+  let drag = null, raf = 0, downloads = null, listSig = '', fbUrl = '', statusTimer = 0;
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const get = (id) => regions.find((r) => r.id === id) || null;
+  const snap = () => JSON.stringify({ regions, selId });
+  const pushHistory = () => { history.push(snap()); if (history.length > 60) history.shift(); };
+  const pushOnce = () => { if (!once) { pushHistory(); once = true; } };
+
+  function say(msg, keep) {
+    const el = $('#status'); el.textContent = msg;
+    clearTimeout(statusTimer);
+    if (!keep) statusTimer = setTimeout(() => { el.textContent = ''; }, 3500);
+  }
+
+  /* ---------- mosaic ---------- */
+  function minBlock() { return Math.max(3, Math.round(Math.max(W, H) / 300)); }
+  function blockOf(r) {
+    const t = r.level / 100, mb = minBlock();
+    return Math.max(mb, Math.round(mb + t * t * Math.min(r.w, r.h) / 2));
+  }
+  function getData() { if (!srcData) srcData = sctx.getImageData(0, 0, W, H).data; return srcData; }
+
+  function drawMosaic(r, d) {
+    const b = blockOf(r), x1 = r.x + r.w, y1 = r.y + r.h;
+    ctx.save();
+    ctx.beginPath();
+    if (r.shape === 'ellipse') ctx.ellipse(r.x + r.w / 2, r.y + r.h / 2, r.w / 2, r.h / 2, 0, 0, Math.PI * 2);
+    else ctx.rect(r.x, r.y, r.w, r.h);
+    ctx.clip();
+    for (let by = r.y; by < y1; by += b) {
+      const ey = Math.min(by + b, y1);
+      for (let bx = r.x; bx < x1; bx += b) {
+        const ex = Math.min(bx + b, x1);
+        let R = 0, G = 0, B = 0, n = 0;
+        for (let y = by; y < ey; y++) {
+          let i = (y * W + bx) * 4;
+          for (let x = bx; x < ex; x++, i += 4) { R += d[i]; G += d[i + 1]; B += d[i + 2]; n++; }
+        }
+        ctx.fillStyle = 'rgb(' + ((R / n) | 0) + ',' + ((G / n) | 0) + ',' + ((B / n) | 0) + ')';
+        ctx.fillRect(bx, by, ex - bx, ey - by);
+      }
+    }
+    ctx.restore();
+  }
+
+  function render() {
+    if (!W) return;
+    ctx.drawImage(src, 0, 0);
+    if (showOrig) return;
+    const d = getData();
+    for (const r of regions) drawMosaic(r, d);
+  }
+
+  /* ---------- overlay ---------- */
+  function renderOverlay() {
+    layer.textContent = '';
+    regions.forEach((r, i) => {
+      const d = document.createElement('div');
+      d.className = 'rg' + (r.id === selId ? ' sel' : '') + (r.shape === 'ellipse' ? ' ell' : '') + (r.auto ? ' auto' : '');
+      d.style.left = (r.x / W * 100) + '%';
+      d.style.top = (r.y / H * 100) + '%';
+      d.style.width = (r.w / W * 100) + '%';
+      d.style.height = (r.h / H * 100) + '%';
+      if (r.id === selId) {
+        ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].forEach((h) => {
+          const k = document.createElement('div'); k.className = 'hd ' + h; d.appendChild(k);
+        });
+      } else {
+        const t = document.createElement('span'); t.className = 'tag'; t.textContent = String(i + 1); d.appendChild(t);
+      }
+      layer.appendChild(d);
+    });
+  }
+
+  /* ---------- panel ---------- */
+  function setVal(el, v) { if (document.activeElement !== el) el.value = String(v); }
+  function syncPanel() {
+    const r = get(selId);
+    $('#inspector').disabled = !r;
+    $('#hint').hidden = !!r;
+    if (r) {
+      setVal($('#level'), r.level);
+      $('#levelVal').textContent = r.level;
+      $('#blockInfo').textContent = blockOf(r) + 'px';
+      setVal($('#fx'), r.x); setVal($('#fy'), r.y); setVal($('#fw'), r.w); setVal($('#fh'), r.h);
+      document.querySelectorAll('[data-shape]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.shape === r.shape)));
+    } else {
+      $('#blockInfo').textContent = '';
+    }
+    $('#undo').disabled = history.length === 0;
+    $('#info').textContent = W ? (fileName + '  ' + W + ' × ' + H + ' px  ·  範囲 ' + regions.length) : '';
+    $('#emptyList').hidden = regions.length > 0;
+    const sig = regions.map((x) => x.id).join(',') + '|' + selId;
+    const list = $('#list');
+    if (sig !== listSig) {
+      listSig = sig; list.textContent = '';
+      regions.forEach((x, i) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'item'; b.dataset.id = x.id;
+        const n = document.createElement('span'); n.textContent = '範囲 ' + (i + 1);
+        const m = document.createElement('span'); m.className = 'm';
+        b.append(n, m); list.appendChild(b);
+      });
+    }
+    list.querySelectorAll('.item').forEach((b) => {
+      const x = get(+b.dataset.id); if (!x) return;
+      b.setAttribute('aria-pressed', String(x.id === selId));
+      b.lastChild.textContent = x.w + '×' + x.h + ' · ' + x.level + '%';
+    });
+  }
+
+  function frame() { raf = 0; render(); renderOverlay(); syncPanel(); padBar(); }
+  function schedule() { if (!raf) raf = requestAnimationFrame(frame); }
+  function select(id) { selId = id; schedule(); }
+
+  /* ---------- load ---------- */
+  const mq = window.matchMedia('(max-width: 860px)');
+  function padBar() {
+    document.body.style.paddingBottom = mq.matches ? ($('#inspector').offsetHeight + 16) + 'px' : '';
+  }
+  const PAD = 14;
+  function fit() {
+    if (!W) return;
+    const cs = getComputedStyle(stagebox);
+    const availW = Math.max(120, stagebox.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - PAD * 2);
+    const maxH = mq.matches ? Math.max(220, window.innerHeight * 0.5) : Math.max(320, Math.min(640, window.innerHeight * 0.8));
+    baseS = Math.min(availW / W, maxH / H, 2);
+    host.style.maxHeight = Math.round(maxH + PAD * 2) + 'px';
+    applyZoom();
+  }
+  const ZMAX = 10;
+  function applyZoom() {
+    const sc = baseS * zoom;
+    cv.style.width = Math.round(W * sc) + 'px';
+    cv.style.height = Math.round(H * sc) + 'px';
+    cv.style.imageRendering = sc >= 1.5 ? 'pixelated' : 'auto';
+    $('#zval').textContent = '×' + zoom.toFixed(1);
+    setVal($('#zoom'), Math.round(Math.log10(zoom) * 100));
+    $('#zout').disabled = zoom <= 1.001;
+    $('#zin').disabled = zoom >= ZMAX - 0.001;
+  }
+  function setZoom(z, cx, cy) {
+    if (!W) return;
+    z = clamp(z, 1, ZMAX);
+    const hr = host.getBoundingClientRect();
+    if (cx == null) { cx = hr.left + hr.width / 2; cy = hr.top + hr.height / 2; }
+    const r = cv.getBoundingClientRect();
+    const fx = clamp((cx - r.left) / r.width, 0, 1), fy = clamp((cy - r.top) / r.height, 0, 1);
+    zoom = z; applyZoom();
+    const r2 = cv.getBoundingClientRect();
+    host.scrollLeft += (r2.left + fx * r2.width) - cx;
+    host.scrollTop += (r2.top + fy * r2.height) - cy;
+  }
+  function zoomToRegion() {
+    const r = get(selId);
+    if (!r) { say('先に範囲を選んでください。'); return; }
+    const availW = host.clientWidth - PAD * 2, availH = parseFloat(host.style.maxHeight) - PAD * 2;
+    zoom = clamp(0.7 * Math.min(availW / (r.w * baseS), availH / (r.h * baseS)), 1, ZMAX);
+    applyZoom();
+    const r2 = cv.getBoundingClientRect(), hr = host.getBoundingClientRect();
+    host.scrollLeft += r2.left + (r.x + r.w / 2) / W * r2.width - (hr.left + hr.width / 2);
+    host.scrollTop += r2.top + (r.y + r.h / 2) / H * r2.height - (hr.top + hr.height / 2);
+  }
+
+  function setup(name, regs) {
+    W = src.width; H = src.height; cv.width = W; cv.height = H;
+    srcData = null; regions = regs || []; nextId = regions.length + 1;
+    selId = regions.length ? regions[0].id : null;
+    history = []; fileName = name; listSig = '';
+    $('#fallback').hidden = true;
+    zoom = 1; host.scrollLeft = 0; host.scrollTop = 0; faceDone = false;
+    fit(); schedule();
+  }
+
+  function loadImage(img, name) {
+    const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+    if (!w || !h) { say('画像のサイズを取得できませんでした。'); return; }
+    if (w * h > 64e6) { say('画像が大きすぎます(6400万画素まで)。縮小してから開いてください。', true); return; }
+    src.width = w; src.height = h;
+    sctx.fillStyle = '#fff'; sctx.fillRect(0, 0, w, h); sctx.drawImage(img, 0, 0);
+    setup(name, []);
+    say('読み込みました。ドラッグして範囲を指定してください。');
+  }
+
+  function loadFile(file) {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { say('画像ファイルを選んでください。'); return; }
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => { loadImage(img, file.name); URL.revokeObjectURL(url); };
+    img.onerror = () => { URL.revokeObjectURL(url); say('この画像は読み込めませんでした(HEICなどは未対応です)。', true); };
+    img.src = url;
+  }
+
+  function makeSample() {
+    const w = 1200, h = 760; src.width = w; src.height = h;
+    const c = sctx;
+    const g = c.createLinearGradient(0, 0, w, h);
+    g.addColorStop(0, '#c7d1de'); g.addColorStop(1, '#8fa3bb');
+    c.fillStyle = g; c.fillRect(0, 0, w, h);
+    c.save(); c.shadowColor = 'rgba(20,30,50,.35)'; c.shadowBlur = 30; c.shadowOffsetY = 14;
+    c.fillStyle = '#fbfaf5'; c.fillRect(170, 110, 860, 520); c.restore();
+    c.strokeStyle = '#d8d3c4'; c.lineWidth = 2; c.strokeRect(190, 130, 820, 480);
+    c.fillStyle = '#a33a35'; c.fillRect(190, 130, 820, 14);
+    c.strokeStyle = '#c0392b'; c.lineWidth = 5; c.beginPath(); c.arc(905, 255, 52, 0, Math.PI * 2); c.stroke();
+    c.fillStyle = '#c0392b'; c.font = '700 46px "Noto Sans JP", sans-serif'; c.textAlign = 'center'; c.fillText('印', 905, 272);
+    c.textAlign = 'left'; c.fillStyle = '#242a35';
+    c.font = '500 44px "Noto Sans JP", sans-serif'; c.fillText('〒123-4567', 240, 330);
+    c.fillText('○○県△△市□□町 1-2-3', 240, 392);
+    c.font = '700 54px "Noto Sans JP", sans-serif'; c.fillText('山田 太郎 様', 240, 470);
+    c.font = '400 26px "Noto Sans JP", sans-serif'; c.fillStyle = '#6a7283';
+    c.fillText('サンプル画像(住所と印影の例です)', 240, 560);
+  }
+
+  /* ---------- pointer ---------- */
+  function toImg(e) {
+    const b = cv.getBoundingClientRect();
+    return { x: (e.clientX - b.left) / b.width * W, y: (e.clientY - b.top) / b.height * H };
+  }
+  const dscale = () => cv.getBoundingClientRect().width / W;
+  function inside(r, p) {
+    if (r.shape === 'ellipse') {
+      const dx = (p.x - (r.x + r.w / 2)) / (r.w / 2), dy = (p.y - (r.y + r.h / 2)) / (r.h / 2);
+      return dx * dx + dy * dy <= 1;
+    }
+    return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+  }
+  function handleAt(r, p, tol) {
+    const X = { w: r.x, c: r.x + r.w / 2, e: r.x + r.w }, Y = { n: r.y, c: r.y + r.h / 2, s: r.y + r.h };
+    const hs = [['nw', X.w, Y.n], ['n', X.c, Y.n], ['ne', X.e, Y.n], ['e', X.e, Y.c], ['se', X.e, Y.s], ['s', X.c, Y.s], ['sw', X.w, Y.s], ['w', X.w, Y.c]];
+    for (const [n, x, y] of hs) if (Math.abs(p.x - x) <= tol && Math.abs(p.y - y) <= tol) return n;
+    return null;
+  }
+  function hit(p, touch) {
+    const tol = (touch ? 20 : 10) / dscale();
+    const s = get(selId);
+    if (s) { const h = handleAt(s, p, tol); if (h) return { r: s, h }; }
+    for (let i = regions.length - 1; i >= 0; i--) if (inside(regions[i], p)) return { r: regions[i] };
+    return null;
+  }
+  const CURSORS = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize' };
+
+  const ptrs = new Map();
+  let pinch = null, panMode = false, spaceDown = false;
+  const grabbing = () => panMode || spaceDown;
+  const idleCursor = () => (grabbing() ? 'grab' : 'crosshair');
+
+  function cancelDrag() {
+    if (!drag) return;
+    if (drag.pushed) {
+      history.pop();
+      const o = JSON.parse(drag.before); regions = o.regions; selId = o.selId; listSig = '';
+    }
+    drag = null; schedule();
+  }
+
+  stage.addEventListener('pointerdown', (e) => {
+    if (!W) return;
+    if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) return;
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+    e.preventDefault();
+    if (ptrs.size === 2) {
+      cancelDrag();
+      const a = [...ptrs.values()];
+      pinch = { d0: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) || 1, z0: zoom, mx: (a[0].x + a[1].x) / 2, my: (a[0].y + a[1].y) / 2 };
+      return;
+    }
+    if (ptrs.size > 2) return;
+    stage.focus({ preventScroll: true });
+    const p = toImg(e);
+    const base = { sx: p.x, sy: p.y, cx: e.clientX, cy: e.clientY, sl: host.scrollLeft, st: host.scrollTop, before: snap(), pushed: false };
+    if (grabbing() || e.button === 1) { drag = { ...base, mode: 'pan' }; stage.style.cursor = 'grabbing'; return; }
+    const h = hit(p, e.pointerType === 'touch');
+    if (h && h.h) { drag = { ...base, mode: 'resize', h: h.h, r: h.r, o: { ...h.r } }; }
+    else if (h) { select(h.r.id); drag = { ...base, mode: 'move', r: h.r, o: { ...h.r } }; }
+    else { drag = { ...base, mode: 'new', r: null }; }
+  });
+
+  stage.addEventListener('pointermove', (e) => {
+    if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch) {
+      if (ptrs.size < 2) return;
+      const a = [...ptrs.values()];
+      const d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) || 1;
+      const mx = (a[0].x + a[1].x) / 2, my = (a[0].y + a[1].y) / 2;
+      host.scrollLeft -= mx - pinch.mx; host.scrollTop -= my - pinch.my;
+      pinch.mx = mx; pinch.my = my;
+      setZoom(pinch.z0 * d / pinch.d0, mx, my);
+      return;
+    }
+    const p = toImg(e);
+    if (!drag) {
+      if (!W || e.pointerType !== 'mouse') return;
+      if (grabbing()) { stage.style.cursor = 'grab'; return; }
+      const h = hit(p, false);
+      stage.style.cursor = h ? (h.h ? CURSORS[h.h] : 'move') : 'crosshair';
+      return;
+    }
+    if (drag.mode === 'pan') {
+      host.scrollLeft = drag.sl - (e.clientX - drag.cx);
+      host.scrollTop = drag.st - (e.clientY - drag.cy);
+      return;
+    }
+    const dx = p.x - drag.sx, dy = p.y - drag.sy;
+    const commit = () => { if (!drag.pushed) { history.push(drag.before); drag.pushed = true; } };
+    if (drag.mode === 'new') {
+      if (!drag.r) {
+        if (Math.hypot(dx, dy) * dscale() < 5) return;
+        commit();
+        drag.r = { id: nextId++, x: 0, y: 0, w: MIN, h: MIN, level: lastLevel, shape: lastShape };
+        regions.push(drag.r); selId = drag.r.id;
+      }
+      const x0 = clamp(Math.min(drag.sx, p.x), 0, W), x1 = clamp(Math.max(drag.sx, p.x), 0, W);
+      const y0 = clamp(Math.min(drag.sy, p.y), 0, H), y1 = clamp(Math.max(drag.sy, p.y), 0, H);
+      const r = drag.r;
+      r.x = Math.round(x0); r.y = Math.round(y0);
+      r.w = Math.max(1, Math.round(x1) - r.x); r.h = Math.max(1, Math.round(y1) - r.y);
+    } else if (drag.mode === 'move') {
+      if (Math.hypot(dx, dy) * dscale() < 2 && !drag.pushed) return;
+      commit();
+      drag.r.x = Math.round(clamp(drag.o.x + dx, 0, W - drag.o.w));
+      drag.r.y = Math.round(clamp(drag.o.y + dy, 0, H - drag.o.h));
+    } else {
+      commit();
+      const o = drag.o, r = drag.r, h = drag.h;
+      let l = o.x, rt = o.x + o.w, t = o.y, b = o.y + o.h;
+      if (h.includes('w')) l = clamp(o.x + dx, 0, rt - MIN);
+      if (h.includes('e')) rt = clamp(o.x + o.w + dx, l + MIN, W);
+      if (h.includes('n')) t = clamp(o.y + dy, 0, b - MIN);
+      if (h.includes('s')) b = clamp(o.y + o.h + dy, t + MIN, H);
+      r.x = Math.round(l); r.y = Math.round(t); r.w = Math.round(rt) - r.x; r.h = Math.round(b) - r.y;
+    }
+    schedule();
+  });
+
+  function endDrag(e) {
+    ptrs.delete(e.pointerId);
+    try { stage.releasePointerCapture(e.pointerId); } catch (_) {}
+    if (pinch && ptrs.size < 2) pinch = null;
+    if (!drag) return;
+    const d = drag; drag = null;
+    if (d.mode === 'pan') { stage.style.cursor = idleCursor(); return; }
+    if (d.mode === 'new') {
+      if (!d.r) { select(null); }
+      else if (d.r.w < MIN || d.r.h < MIN) {
+        regions = regions.filter((r) => r.id !== d.r.id); history.pop(); selId = null; schedule();
+      }
+    }
+  }
+  stage.addEventListener('pointerup', endDrag);
+  stage.addEventListener('pointercancel', endDrag);
+
+  /* ---------- zoom controls ---------- */
+  $('#zoom').addEventListener('input', (e) => setZoom(Math.pow(10, +e.target.value / 100)));
+  $('#zin').addEventListener('click', () => setZoom(zoom * 1.5));
+  $('#zout').addEventListener('click', () => setZoom(zoom / 1.5));
+  $('#zsel').addEventListener('click', zoomToRegion);
+  $('#zfit').addEventListener('click', () => { zoom = 1; applyZoom(); host.scrollLeft = 0; host.scrollTop = 0; });
+  let mode = 'mosaic';
+  function setMode(m) {
+    mode = m; panMode = m === 'move';
+    [['mosaic', '#modeMosaic'], ['move', '#modeMove'], ['face', '#modeFace']].forEach(([k, id]) => $(id).setAttribute('aria-pressed', String(k === m)));
+    stagebox.classList.toggle('movemode', m === 'move');
+    $('#facebar').hidden = m !== 'face';
+    stage.style.cursor = idleCursor();
+    if (m === 'mosaic') say('モザイク指定モード: ドラッグで範囲を指定します。');
+    else if (m === 'move') say('移動モード: ドラッグで画像を動かします。');
+    else if (!faceDone) runFaces();
+    else say('顔を自動検出モード: 範囲の確認・調整もできます。');
+  }
+  $('#modeMosaic').addEventListener('click', () => setMode('mosaic'));
+  $('#modeMove').addEventListener('click', () => setMode('move'));
+  $('#modeFace').addEventListener('click', () => setMode('face'));
+
+  /* ---------- automatic faces ---------- */
+  const SENS = {
+    std: { minFace: 40, minN: 5, maxSide: 1000 },
+    high: { minFace: 28, minN: 3, maxSide: 1600 },
+    strict: { minFace: 40, minN: 8, maxSide: 1000 }
+  };
+  async function nativeFaces(c) {
+    if (!('FaceDetector' in window)) return null;
+    try {
+      const fd = new window.FaceDetector({ fastMode: false, maxDetectedFaces: 50 });
+      const r = await fd.detect(c);
+      return r.map((f) => ({ x: f.boundingBox.x, y: f.boundingBox.y, w: f.boundingBox.width, h: f.boundingBox.height, native: true }));
+    } catch (_) { return null; }
+  }
+  function faceRegion(f) {
+    const kw = f.native ? 1.15 : 1.3, kh = f.native ? 1.25 : 1.45;
+    const cx = f.x + f.w / 2, cy = f.y + f.h / 2 + (f.native ? 0 : f.h * 0.04);
+    const w = f.w * kw, h = f.h * kh;
+    let x = Math.round(cx - w / 2), y = Math.round(cy - h / 2), rw = Math.round(w), rh = Math.round(h);
+    x = clamp(x, 0, W - MIN); y = clamp(y, 0, H - MIN);
+    rw = Math.max(MIN, Math.min(rw, W - x)); rh = Math.max(MIN, Math.min(rh, H - y));
+    return { id: 0, x, y, w: rw, h: rh, level: 70, shape: 'ellipse', auto: true };
+  }
+  async function runFaces() {
+    if (!W || faceBusy) return;
+    faceBusy = true; $('#faceRun').disabled = true;
+    say('顔を探しています…', true);
+    try {
+      await new Promise((r) => setTimeout(r, 40));
+      let list = await nativeFaces(src);
+      if (list === null) list = await FaceFinder.detect(src, SENS[$('#faceSens').value]);
+      const fresh = [];
+      for (const f of list) {
+        const r = faceRegion(f), c = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+        if (regions.some((o) => inside(o, c)) || fresh.some((o) => inside(o, c))) continue;
+        r.id = nextId++; fresh.push(r);
+      }
+      faceDone = true;
+      if (fresh.length) {
+        pushHistory(); regions.push(...fresh); selId = fresh[0].id; listSig = ''; schedule();
+        say(fresh.length + '件の顔にモザイクをかけました。違う場所は選んで削除してください。', true);
+      } else if (list.length) {
+        say('新しい顔は見つかりませんでした(見つかった顔にはすでに範囲があります)。', true);
+      } else {
+        say('顔が見つかりませんでした。正面を向いた顔だけ検出できます。感度を「高」にするか、「モザイク指定」で手動で付けてください。', true);
+      }
+    } catch (err) {
+      say('顔の検出に失敗しました。', true);
+    } finally {
+      faceBusy = false; $('#faceRun').disabled = false;
+    }
+  }
+  $('#faceRun').addEventListener('click', runFaces);
+  $('#faceClear').addEventListener('click', () => {
+    if (!regions.some((r) => r.auto)) { say('自動で付けた範囲はありません。'); return; }
+    pushHistory(); regions = regions.filter((r) => r.auto !== true);
+    if (!get(selId)) selId = null;
+    listSig = ''; schedule(); say('自動で付けた範囲を削除しました。');
+  });
+  host.addEventListener('wheel', (e) => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    e.preventDefault();
+    setZoom(zoom * Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY);
+  }, { passive: false });
+  document.addEventListener('keydown', (e) => {
+    if (e.target.closest('input, select, textarea, button, summary, [contenteditable]')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'Space') { e.preventDefault(); if (!spaceDown) { spaceDown = true; stage.style.cursor = 'grab'; } }
+    else if (e.key === '+' || e.key === '=') setZoom(zoom * 1.5);
+    else if (e.key === '-') setZoom(zoom / 1.5);
+    else if (e.key === '0') $('#zfit').click();
+  });
+  document.addEventListener('keyup', (e) => {
+    if (e.code === 'Space') { spaceDown = false; if (!drag) stage.style.cursor = idleCursor(); }
+  });
+
+  /* ---------- controls ---------- */
+  $('#level').addEventListener('input', (e) => {
+    const r = get(selId); if (!r) return;
+    pushOnce(); r.level = +e.target.value; lastLevel = r.level; schedule();
+  });
+  $('#level').addEventListener('change', () => { once = false; });
+
+  document.querySelectorAll('[data-shape]').forEach((b) => b.addEventListener('click', () => {
+    const r = get(selId); if (!r || r.shape === b.dataset.shape) return;
+    pushHistory(); r.shape = b.dataset.shape; lastShape = r.shape; schedule();
+  }));
+
+  ['fx', 'fy', 'fw', 'fh'].forEach((id) => {
+    const el = $('#' + id);
+    el.addEventListener('input', () => {
+      const r = get(selId); if (!r) return;
+      const v = parseInt(el.value, 10); if (Number.isNaN(v)) return;
+      pushOnce();
+      if (id === 'fx') { r.x = clamp(v, 0, W - MIN); r.w = Math.min(r.w, W - r.x); }
+      if (id === 'fy') { r.y = clamp(v, 0, H - MIN); r.h = Math.min(r.h, H - r.y); }
+      if (id === 'fw') r.w = clamp(v, MIN, W - r.x);
+      if (id === 'fh') r.h = clamp(v, MIN, H - r.y);
+      schedule();
+    });
+    el.addEventListener('change', () => { once = false; el.blur(); schedule(); });
+  });
+
+  $('#applyAll').addEventListener('click', () => {
+    const s = get(selId); if (!s) return;
+    pushHistory(); regions.forEach((r) => { r.level = s.level; }); schedule();
+  });
+
+  function removeSel() {
+    if (!get(selId)) return;
+    pushHistory(); regions = regions.filter((r) => r.id !== selId); selId = null; schedule();
+  }
+  $('#del').addEventListener('click', removeSel);
+
+  $('#list').addEventListener('click', (e) => {
+    const b = e.target.closest('.item'); if (b) select(+b.dataset.id);
+  });
+
+  function undo() {
+    const s = history.pop(); if (!s) return;
+    const o = JSON.parse(s); regions = o.regions; selId = o.selId; listSig = ''; schedule();
+  }
+  $('#undo').addEventListener('click', undo);
+
+  const peek = $('#peek');
+  const peekOn = (e) => { e.preventDefault(); showOrig = true; schedule(); };
+  const peekOff = () => { if (showOrig) { showOrig = false; schedule(); } };
+  peek.addEventListener('pointerdown', peekOn);
+  ['pointerup', 'pointerleave', 'pointercancel', 'blur'].forEach((n) => peek.addEventListener(n, peekOff));
+  peek.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!showOrig) peekOn(e); } });
+  peek.addEventListener('keyup', peekOff);
+
+  $('#file').addEventListener('change', (e) => { loadFile(e.target.files[0]); e.target.value = ''; });
+  $('#openBtn').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#file').click(); } });
+
+  stagebox.addEventListener('dragover', (e) => { e.preventDefault(); stagebox.classList.add('drop'); });
+  stagebox.addEventListener('dragleave', () => stagebox.classList.remove('drop'));
+  stagebox.addEventListener('drop', (e) => {
+    e.preventDefault(); stagebox.classList.remove('drop');
+    loadFile(e.dataTransfer && e.dataTransfer.files[0]);
+  });
+  document.addEventListener('paste', (e) => {
+    const it = [...(e.clipboardData ? e.clipboardData.items : [])].find((i) => i.type.startsWith('image/'));
+    if (it) { e.preventDefault(); loadFile(it.getAsFile()); }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.target.closest('input, select, textarea')) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
+    const r = get(selId); if (!r) return;
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeSel(); }
+    else if (e.key === 'Escape') { select(null); }
+    else if (e.key.startsWith('Arrow') && e.target === stage) {
+      e.preventDefault();
+      const st = e.shiftKey ? 10 : 1;
+      pushOnce();
+      if (e.key === 'ArrowLeft') r.x = clamp(r.x - st, 0, W - r.w);
+      if (e.key === 'ArrowRight') r.x = clamp(r.x + st, 0, W - r.w);
+      if (e.key === 'ArrowUp') r.y = clamp(r.y - st, 0, H - r.h);
+      if (e.key === 'ArrowDown') r.y = clamp(r.y + st, 0, H - r.h);
+      schedule();
+    }
+  });
+  document.addEventListener('keyup', (e) => { if (e.key.startsWith('Arrow')) once = false; });
+
+  /* ---------- save ---------- */
+  function showFallback(blob) {
+    if (fbUrl) URL.revokeObjectURL(fbUrl);
+    fbUrl = URL.createObjectURL(blob);
+    $('#fbImg').src = fbUrl; $('#fallback').hidden = false;
+  }
+  $('#save').addEventListener('click', async () => {
+    if (!W) return;
+    showOrig = false; render();
+    const fmt = $('#fmt').value;
+    const blob = await new Promise((res) => cv.toBlob(res, fmt === 'jpg' ? 'image/jpeg' : 'image/png', 0.92));
+    if (!blob) { say('画像の書き出しに失敗しました。', true); return; }
+    const base = (fileName || 'image').replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N} _-]/gu, '') || 'image';
+    if (!downloads) {
+      showFallback(blob);
+      const name = base + '-mosaic.' + fmt;
+      try {
+        const f = new File([blob], name, { type: blob.type });
+        if (navigator.canShare && navigator.canShare({ files: [f] })) {
+          await navigator.share({ files: [f] });
+          say('共有メニューから「画像を保存」を選べます。'); return;
+        }
+      } catch (err) { if (err && err.name === 'AbortError') return; }
+      const a = document.createElement('a'); a.href = fbUrl; a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      say('保存されない場合は、下の画像を長押しして保存してください。', true);
+      return;
+    }
+    try {
+      await downloads.save({ filename: base + '-mosaic.' + fmt, data: blob });
+      $('#fallback').hidden = true; say('保存しました。');
+    } catch (err) {
+      const c = err && err.code;
+      if (c === 'declined') say('保存をキャンセルしました。');
+      else if (c === 'rate_limited') say('少し待ってからもう一度押してください。');
+      else { showFallback(blob); say('直接保存できないため、下の画像から保存してください。', true); }
+    }
+  });
+
+  /* ---------- boot ---------- */
+  makeSample();
+  setup('サンプル画像', [
+    { id: 1, x: 220, y: 270, w: 640, h: 215, level: 45, shape: 'rect' },
+    { id: 2, x: 843, y: 193, w: 124, h: 124, level: 55, shape: 'ellipse' }
+  ]);
+  if ('ResizeObserver' in window) {
+    new ResizeObserver(() => { fit(); }).observe(stagebox);
+    new ResizeObserver(padBar).observe($('#inspector'));
+  }
+  window.addEventListener('resize', () => { fit(); padBar(); });
+  padBar();
+  (async () => {
+    try { downloads = (await (window.claude && window.claude.use ? window.claude.use('downloads') : null)) || null; }
+    catch (_) { downloads = null; }
+  })();
+})();
+</script>
+</body>
+</html>
