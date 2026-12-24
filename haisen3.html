@@ -1,0 +1,2710 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>配線略図ゲーム</title>
+<meta name="claude:search" content="鉄道の配線略図を作るパズル風エディタ。線路、ホーム、駅、信号を描き、ポイントを切り替えて列車を走らせる。複数路線、ズーム、ショートカット、3スロットとオートセーブ対応。旧版データ互換。">
+<style>
+:root{--bg:#f4f1ea;--paper:#f4f1ea;--fg:#222;--muted:#666;--grid:#d8d3c7;--panel:#fff;--bd:#bbb;--ac:#1a6fc4;--ac2:#e3edf8;--pt:#e08a00;--ok:#1b8a3a;--ng:#c33;--plat:#1a6fc4;--shadow:none;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1d20;--paper:#1c1d20;--fg:#eee;--muted:#aaa;--grid:#34363b;--panel:#2a2c31;--bd:#555;--ac:#5aa8ff;--ac2:#22364d;--pt:#ffb23d;--ok:#5fd17f;--ng:#ff7a7a;--plat:#5aa8ff}}
+:root[data-theme="dark"]{--bg:#1c1d20;--paper:#1c1d20;--fg:#eee;--muted:#aaa;--grid:#34363b;--panel:#2a2c31;--bd:#555;--ac:#5aa8ff;--ac2:#22364d;--pt:#ffb23d;--ok:#5fd17f;--ng:#ff7a7a;--plat:#5aa8ff}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;padding:8px}
+.app{display:flex;gap:8px;align-items:stretch;height:calc(100dvh - 16px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
+.side{flex:0 0 8em;display:flex;flex-direction:column;gap:4px;overflow-y:auto}
+.side h4{margin:8px 0 0;font-size:12px;opacity:.7}
+.tools{display:contents}
+.main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
+button,select,input,textarea{font:inherit;font-size:13px;color:var(--fg);background:var(--panel);border:1px solid var(--bd);border-radius:6px;padding:6px 6px}
+button{cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+.side button,.side select{width:100%;text-align:left}
+button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+input[type=text]{width:100%}
+.speed{display:flex;gap:3px}
+.speed button{flex:1;width:auto;text-align:center;padding:6px 2px}
+#clock{font-size:20px;text-align:center;font-variant-numeric:tabular-nums}
+#passed{text-align:center;opacity:.7}
+small{opacity:.7}
+textarea{width:100%;height:3.5em;margin-top:6px;font-size:12px;display:none}
+.canvasWrap{position:relative;flex:1;min-height:0}
+#sc{position:absolute;inset:0;overflow:auto;border:1px solid var(--bd)}
+svg{background:var(--bg);touch-action:none;display:block;cursor:crosshair}
+body[data-tool="pan"] svg{cursor:grab}
+body[data-tool="pan"] svg:active{cursor:grabbing}
+body[data-tool="sel"] svg{cursor:default}
+.zoomBar{position:absolute;top:8px;right:20px;display:flex;align-items:center;gap:3px;background:var(--panel);border:1px solid var(--bd);border-radius:6px;padding:3px}
+.zoomBar button{padding:4px 8px}
+.zoomBar span{font-size:12px;min-width:3.2em;text-align:center;font-variant-numeric:tabular-nums}
+.selBar{position:absolute;top:8px;left:8px;display:flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--pt);border-radius:6px;padding:3px 6px;font-size:12.5px}
+.selBar[hidden]{display:none}
+.selBar button{padding:4px 8px}
+.statusBar{display:flex;gap:12px;align-items:baseline;font-size:12px;margin-top:4px;min-height:1.5em}
+#hint{font-weight:bold;opacity:.8}
+#msg{opacity:.8}
+.ok{color:var(--ok)}.ng{color:var(--ng)}
+dialog{border:1px solid var(--bd);border-radius:6px;background:var(--panel);color:var(--fg);max-width:min(560px,92vw);padding:16px}
+dialog::backdrop{background:rgba(0,0,0,.4)}
+dialog h2{margin:0 0 10px;font-size:17px}
+dialog table{border-collapse:collapse;font-size:13px;line-height:1.5}
+dialog td{padding:3px 14px 3px 0;vertical-align:top}
+dialog kbd{font:11px ui-monospace,monospace;border:1px solid var(--bd);border-radius:4px;padding:1px 4px}
+#nm{border-color:var(--ac)}
+.topBar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--bd);border-radius:6px;padding:6px 14px;margin-bottom:6px}
+#dateEl{font-size:15px;font-weight:bold;white-space:nowrap}
+.topBar #clock{font-size:20px;font-weight:bold}
+.topBar #passed{white-space:nowrap}
+.topBar .speed{margin-left:auto}
+.topBar .speed button{flex:none;min-width:44px;min-height:36px;padding:6px 10px;touch-action:manipulation}
+@media (max-width:640px){.topBar{gap:8px;padding:5px 10px}#dateEl{font-size:13px}.topBar #clock{font-size:17px}}
+.tutCard{position:fixed;left:calc(8em + 18px);top:calc(64px + env(safe-area-inset-top,0px));z-index:999;pointer-events:auto;touch-action:manipulation;width:min(370px,calc(100vw - 8em - 44px));background:var(--panel);color:var(--fg);border:2px solid var(--ac);border-radius:12px;padding:14px 16px;box-shadow:0 12px 32px rgba(0,0,0,.28)}
+.tutCard[hidden]{display:none}
+.tutCard h3{margin:0 0 6px;font-size:16px}
+.tutCard p{margin:0;font-size:13.5px;line-height:1.65}
+.tutProg{height:6px;background:var(--ac2);border-radius:99px;margin:0 0 10px;overflow:hidden}
+.tutProg i{display:block;height:100%;background:var(--ac);border-radius:99px;transition:width .3s}
+.tutStep{font-size:11px;opacity:.65;margin:0 0 4px;letter-spacing:.08em}
+.tutBtns{display:flex;gap:6px;justify-content:flex-end;margin-top:12px}
+.tutBtns .tutMain{background:var(--ac);border-color:var(--ac);color:#fff;font-weight:bold;padding:12px 22px}
+.tutBtns button{padding:12px 18px;min-height:48px;min-width:96px;font-size:15px;touch-action:manipulation;cursor:pointer}
+.tutDone{color:var(--ok);font-weight:bold}
+.tut-hl{outline:3px solid var(--pt)!important;outline-offset:2px;animation:tutPulse 1s ease-in-out infinite alternate}
+@keyframes tutPulse{from{outline-color:var(--pt)}to{outline-color:var(--ac)}}
+@media (max-width:640px){.tutCard{left:calc(8em + 10px);right:8px;width:auto;top:calc(58px + env(safe-area-inset-top,0px));padding:12px 14px}.tutCard p{font-size:13px}.tutBtns button{flex:1}}
+#tutBtn{background:var(--ac);border-color:var(--ac);color:#fff;font-weight:bold;min-height:44px;font-size:14px;touch-action:manipulation}
+
+.psel{display:flex;gap:4px;align-items:center;margin:6px 0 2px;font-size:12px;color:var(--muted)}.psel button{flex:1;padding:7px 2px;border:1px solid var(--bd);border-radius:7px;background:var(--panel);color:var(--fg);font-size:12px;cursor:pointer}.psel button.on{background:var(--ac);color:#fff;border-color:var(--ac)}</style>
+</head>
+<body>
+<div class="app">
+<aside class="side">
+ <button id="tutBtn" title="操作しながら覚えるチュートリアル">チュートリアル</button>
+ <h4>路線</h4>
+ <select id="route_s" aria-label="路線を選ぶ"></select>
+ <input type="text" id="rname" placeholder="路線名" aria-label="路線名">
+ <button id="radd" title="新しい路線を追加">＋ 追加</button><button id="rren">名前変更</button><button id="rdel" class="danger">削除</button>
+ <h4>駅名検索</h4><input type="text" id="stnSearch" placeholder="駅名を入力" aria-label="駅名検索"><div id="stnResults"></div><h4>線路</h4><div id="tLine" class="tools"></div>
+ <h4>駅・設備</h4><div id="tFac" class="tools"></div><div class="psel"><span>ホームの白線</span><button data-ps="a">自動</button><button data-ps="t">上のみ</button><button data-ps="b">下のみ</button><button data-ps="tb">両方</button></div>
+ <h4>編集</h4><div id="tEdit" class="tools"></div>
+ <h4>連絡先（他路線へ）</h4><select id="link_s"></select>
+ <h4>運転</h4><div id="tDrive" class="tools"></div>
+ <label>列車の長さ <select id="trainLen" aria-label="列車の長さ"></select></label><label>停車時間 <input type="number" id="dwellMin" aria-label="停車時間（分）" min="0" max="99" step="1" style="width:3.5em"> 分 <input type="number" id="dwellSel" aria-label="停車時間（秒）" min="0" max="59" step="1" style="width:3.5em"> 秒</label><label>発車時刻（ダイヤ） <input type="time" id="depTime" aria-label="発車時刻"></label><button id="ttBtn">時刻表</button><label>列車番号 <input type="text" id="trainNo" placeholder="例: 123M" style="width:6em"></label><label>行き先 <input type="text" id="trainDest" placeholder="例: 東京" style="width:6em"></label><label>種別 <select id="trainType"><option>普通</option><option>快速</option><option>急行</option><option>特急</option><option>回送</option><option>貨物</option></select></label><label>列車の色 <select id="trainColor"><option value="">種別色</option><option value="#d33">赤</option><option value="#2563eb">青</option><option value="#16a34a">緑</option><option value="#f59e0b">橙</option><option value="#9333ea">紫</option><option value="#111827">黒</option></select></label><button id="run" title="列車を走らせる／止める (Space)">▶ 走らせる</button>
+ 
+  <h4>セーブ</h4>
+ <select id="slot" aria-label="セーブスロット"><option value="1">スロット1</option><option value="2">スロット2</option><option value="3">スロット3</option></select>
+ <button id="save">セーブ</button><button id="load">ロード</button>
+ <button id="undo" title="元に戻す (Ctrl+Z)">元に戻す</button><button id="redo" title="やり直し (Ctrl+Y)">やり直し</button>
+ <button id="clr" class="danger">この路線を全消去</button>
+ <button id="sample">サンプル配線を置く</button>
+ <button id="exp">書き出し</button><button id="imp">読み込み</button>
+ <button id="dl">ファイル保存</button><button id="up">ファイル読込</button>
+ <textarea id="io" placeholder="書き出したデータを貼り付けて「読み込み」で復元できます。"></textarea>
+ <h4>表示</h4>
+ <button id="themeBtn" title="表示テーマを切り替える">◐ 自動</button><button id="helpBtn" title="使い方 (?)">? 使い方</button>
+</aside>
+<main class="main">
+ <div class="topBar"><span id="dateEl"></span><span id="clock">05:00</span><small id="passed">駅・ホーム通過 0回</small><div class="speed" role="group" aria-label="速度"><button data-sp="0" title="一時停止">⏸</button><button data-sp="1" class="on">×1</button><button data-sp="2">×2</button><button data-sp="4">×4</button><button data-sp="8">×8</button></div></div>
+ <div class="canvasWrap">
+  <div id="sc"><svg id="cv" viewBox="0 0 3600 900" aria-label="配線図キャンバス"></svg></div>
+  <div class="zoomBar" role="group" aria-label="表示倍率">
+   <button id="zoomOut" title="縮小 (-)">−</button><span id="zoomLabel">75%</span><button id="zoomIn" title="拡大 (+)">＋</button><button id="zoomFit" title="配線全体を表示 (0)">全体</button>
+  </div>
+  <div class="selBar" id="selBar" hidden><span id="selInfo"></span><button id="selDup">複製</button><button id="selDel" class="danger">削除</button></div>
+ </div>
+ <div class="statusBar"><span id="hint"></span><span id="msg" aria-live="polite">変更は自動保存されます。</span><span id="stat" hidden></span></div>
+</main>
+</div>
+<dialog id="helpDlg">
+ <h2>使い方</h2>
+ <table>
+  <tr><td><b>線路を引く</b></td><td>単線・複線・複々線を選び、ドラッグするか2回クリック。水平・垂直・45°に吸着します。引いている間、長さ（マス数）が表示されます。「立体交差」は線路が交わる場所をクリックすると、下の線路が切れて上の線路に橋が架かった表示になり、列車も曲がらずまっすぐ通ります。繰り返しクリックすると、その場所を通る線路（横・縦・斜め↘・斜め↗）の中で上になる向きが替わり、最後に解除されます。</td></tr>
+  <tr><td><b>駅・ホーム</b></td><td>駅はドラッグで範囲を囲んで名前を入力。ホームはドラッグで範囲を囲んで配置します（まっすぐ引くと線路沿い）。駅の枠と重なると枠の中に収まります。白線は「自動」がデフォルトで、線路のある側だけに付きます（左欄で上のみ／下のみ／両方にも変更でき、置いたホームの上半分／下半分をクリックしても付け外しできます）。番線は白線のある面ごとに数字・英語で自動表示され、「番号変更」でホームをタップすると手動入力できます（「1/2」で両面、「1,2」で縦列、「1,2/3,4」で組み合わせ。空でOKすると自動に戻ります）。「ホームドア」はホームの端に沿ってドラッグすると白線の位置に付きます。左欄の「駅名検索」で候補を押すと、その駅が画面の中心に来ます（他の路線の駅なら路線も切り替わります）。</td></tr>
+  <tr><td><b>列車</b></td><td>「列車の始点」は線路上をクリックするたびに列車ごとの始点が増え、置いたときの両数が付きます（繰り返しクリックで向き変更、最後に削除）。左欄の「▶ 走らせる」で、置いた始点全部から同時に列車が出ます。「終点」は列車番号（未入力なら両数）専用の終点を置くもので、その編成が着くと運行終了して消えます（もう一度クリックで削除）。ポイントは手動で、「ポイント」ツールで分岐点をクリックして切り替えます。日付・時刻・速度（⏸／×1〜×8）は画面上部のバーにあります。列車の長さは左欄「運転」で1〜30両から選べます。「停車位置」は、列車番号（未入力なら選んでいる両数）専用の標を線路上に置くもので、その列車の先頭が標に合うと停車し、停車時間のあと自動で発車します。標を繰り返しクリックすると止まる方向が両方向→右向き→左向き→下向き→上向きと切り替わり、最後に削除されます。行き止まりに着くと、停車時間だけ止まってから最後尾が先頭になって折り返します。停車時間は「○分○秒」で入力でき、標を置いたときの値が駅ごと・両数ごとに記録されます（変えたいときは入力し直して標をクリック。方向も一緒に切り替わります）。「発車時刻（ダイヤ）」に時刻を入れてから標を置くと、その駅・その編成の発車時刻として記録され、早く着いたらその時刻まで待って発車します。空にして置けば停車時間だけで発車します。「＋ 列車を追加」で複数の列車を同時に走らせられ、ぶつかりそうになると手前で止まって待ち、空けば自動で再発車します。「ワープ」は線路上をクリックすると一番新しい編成がそこへ移動し、同じ場所を繰り返しクリックすると向きが変わります。列車番号・行き先・種別・列車の色を入力してから始点・停車位置・終点を置くと、その列車専用になります。同じ駅・同じ両数でも列車番号が違えば別の停車位置を置けて、標も列車の色と番号で表示されます。列車は種別色（普通＝青、快速＝緑、急行＝橙、特急＝赤、回送＝灰、貨物＝茶）か選んだ色で走り、先頭の上に列車番号・種別・行き先が出ます。種別を「貨物」にすると機関車＋コンテナ貨車の姿で走ります。「編成プリセット」で単機回送・重連貨物・ムド回送・コキ／タキ／ホキ／チキ／シキ編成・甲種輸送（車掌車付き）を選べます。「編成」に「機関車,機関車,コキx10,車掌車」のように書けば自由な編成にできます（使える車両：機関車・ムド・コキ・シキ・チキ・タキ・ホキ・車掌車・客車）。編成を書いたときは両数は編成の数になります。左欄の見出しを押すと、その欄を折りたためます。サンプル欄の「3駅の簡易路線サンプル」で、3駅の路線を新しい路線として表示できます。「選択」で列車をクリックするとその列車だけ止まり、ドラッグで線路の上を移動できます。もう一度クリックすると発車します。信号機・停車位置・始点・終点も「選択」でクリックしてドラッグで移動したり、「複製」ボタンやCtrl+Dで複製したりできます。複製した停車位置などは線路に沿ってずれるので、そのまま使えます。同じ場所に重なっているときは、クリックのたびに選択が切り替わります。運転欄は「列車の設定」「駅での扱い」「始点・終点」「実行」に分かれています。駅での扱い（停車／通過／通過待ち／折り返し）と停車時間・到着／発車時刻・発着ホーム（番線）を選んでから停車位置標を置くと、その列車のその駅での扱いになります。通過待ちは、相手の列車番号を入れると、その列車が通過するまで信号が赤のままで発車しません（遅れていても待ちます）。「進路設定」（R）でポイントをクリックすると、その列車がそのポイントで進む方向を決められます（繰り返しクリックで方向変更、最後に解除）。始点には「走り始める時刻」を付けられ、列車ごとに開始時刻を決められます。「パターンダイヤ」に間隔と本数を入れて始点を置くと、同じ行き先・種別の列車が間隔をあけて繰り返し出ます（列車番号は2ずつ増え、停車位置・終点・進路設定・時刻表はパターン全体に効きます）。時刻表は駅とホーム（番線）を選んで、その駅・その番線だけを表示します。別の駅・番線は「追加で表示」で並べるか、「この駅・ホームだけ表示」で切り替えられます。「ワープ門」は線路を2か所クリックして対の門を置くもので、列車が入ると対の門へ飛びます。サンプル欄の「環状線サンプル」で、複線の環状線を4編成同時に走らせる例（快速の追い越し・通過待ち・途中駅での折り返し・ワープ接続）が見られます。「単線サンプル」では単線で、さくら駅での追い越しとうみ駅での列車交換が同時に見られます。「パターンダイヤサンプル」では複線で、普通が10分間隔で待避線で通過待ちして快速（10分間隔）に追い越され、途中駅で折り返す列車も繰り返し走ります。「貨物サンプル」では重連コキ・タキ・単機回送・ムド回送・チキ／ホキ／シキ編成が同時に走り、重連貨物が快速に追い越され、車掌車は甲種輸送に付きます。</td></tr>
+  <tr><td><b>画面移動・拡大</b></td><td>「移動」ツール、Shift＋ドラッグ、中ボタンドラッグ。拡大縮小は二本指のピンチ、右上のボタン、Ctrl＋ホイール、「全体」で配線全体を表示。</td></tr>
+  <tr><td><b>消しゴム</b></td><td>一マスずつ消えます。長い線路もクリックした1マスだけが消えて、ドラッグでなぞった分だけ消えます。赤く表示された部分が消える場所です。</td></tr>
+  <tr><td><b>選択</b></td><td>ドラッグで範囲選択し、範囲内をドラッグで移動。矢印キーで微調整、<kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>V</kbd> でコピー・貼り付け、<kbd>Delete</kbd> で削除。</td></tr>
+  <tr><td><b>ショートカット</b></td><td><kbd>1</kbd> 単線／<kbd>2</kbd> 複線／<kbd>3</kbd> 複々線／<kbd>B</kbd> 立体交差／<kbd>4</kbd> ホーム／<kbd>5</kbd> 駅／<kbd>6</kbd> 信号／<kbd>7</kbd> 行き止まり／<kbd>8</kbd> 柵／<kbd>9</kbd> 進行方向／<kbd>D</kbd> ホームドア／<kbd>T</kbd> 番号変更／<kbd>V</kbd> 選択／<kbd>H</kbd> 移動／<kbd>E</kbd> 消しゴム／<kbd>L</kbd> 他路線へ／<kbd>P</kbd> ポイント／<kbd>S</kbd> 列車の始点／<kbd>K</kbd> 停車位置／<kbd>W</kbd> ワープ／<kbd>F</kbd> 終点／<kbd>Space</kbd> 走行・停止／<kbd>+</kbd><kbd>-</kbd> ズーム／<kbd>0</kbd> 全体表示／<kbd>Ctrl</kbd>+<kbd>Z</kbd> 元に戻す／<kbd>Ctrl</kbd>+<kbd>Y</kbd> やり直し／<kbd>Ctrl</kbd>+<kbd>A</kbd> 全選択／<kbd>Ctrl</kbd>+<kbd>C</kbd> コピー／<kbd>Ctrl</kbd>+<kbd>X</kbd> 切り取り／<kbd>Ctrl</kbd>+<kbd>V</kbd> 貼り付け／<kbd>Ctrl</kbd>+<kbd>D</kbd> 複製／<kbd>Ctrl</kbd>+<kbd>S</kbd> 保存／<kbd>Esc</kbd> 取消／<kbd>?</kbd> この画面</td></tr>
+ </table>
+ <p style="text-align:right;margin:14px 0 0"><button id="helpClose">閉じる</button></p>
+</dialog>
+
+<div class="tutCard" id="tutCard" hidden role="dialog" aria-label="チュートリアル">
+ <div class="tutProg"><i id="tutBar" style="width:0%"></i></div>
+ <p class="tutStep" id="tutStep"></p>
+ <h3 id="tutTitle"></h3>
+ <p id="tutText"></p>
+ <div class="tutBtns">
+  <button id="tutEnd">終了</button>
+  <button id="tutNext" class="tutMain">次へ</button>
+ </div>
+</div>
+<input type="file" id="fileIn" accept=".json,.txt" hidden>
+
+<script>
+const G=30,NS="http://www.w3.org/2000/svg",SP=3;let W=120,H=30,VW=W*G,VH=H*G,dragFrom=null,blk=new Set();
+let sel=new Set(),mv=null,routes=[{id:1,name:"路線1",items:[],start:null,pts:{}}],ri=0,nid=2;
+const cv=document.getElementById("cv"),$=id=>document.getElementById(id),msg=$("msg");
+const K=(x,y)=>x+","+y,P=k=>k.split(",").map(Number);
+let items=[],tool="pan",st0=null,cur=null,hist=[],start=null,pts={},adj,nb=new Map(),platAt=new Map(),nPlat=0;
+let run=false,tr=null,last=0,passed=0;
+const TOOLS=[
+["line","単線","─","tLine","単線：ドラッグ、または2回クリックで引く","1"],
+["line2","複線","═","tLine","複線：平行な2本を一度に引く","2"],
+["line3","複々線","☰","tLine","複々線：平行な4本を一度に引く","3"],
+["bridge","立体交差","╬","tLine","立体交差：線路が交わる場所をクリック。繰り返しで、その場所を通る線路の中で上になる向きが替わり、最後に解除","B"],
+["plat","ホーム","▭","tFac","ホーム：ドラッグで範囲を囲んで配置（まっすぐ引くと線路沿いのホーム）","4"],
+["stn","駅","▣","tFac","駅：ドラッグで範囲を囲み、名前を入力","5"],
+["sig","信号","◉","tFac","信号：線路のそばをクリックして置く","6"],
+["bump","行き止まり","⊣","tFac","行き止まり印：線路の端をクリック","7"],
+["fence","柵","╪","tFac","柵：ドラッグで引く（ホームの端に引くと白線の位置に付き、その側は乗れなくなる）（ホームの端に引くと白線の位置に付き、その側は乗れなくなる）","8"],
+["pdoor","ホームドア","▭","tFac","ホームドア：ホームの端に沿ってドラッグすると白線の位置に付く","D"],
+["dir","進行方向","➤","tFac","進行方向：線路をクリックするたび 一方向→逆方向→両方向→なし","9"],
+["bansen","番号変更","①","tFac","番号変更：ホームをタップ／クリックして番線を入力（1/2で両面、1,2で縦列）","T"],
+["sel","選択","⬚","tEdit","選択：ドラッグで範囲選択、範囲内をドラッグで移動","V"],
+["pan","移動","✥","tEdit","移動：ドラッグで画面を動かす（Shift＋ドラッグでも可）","H"],
+["erase","消しゴム","⌫","tEdit","消しゴム：一マスずつ消す。ドラッグでなぞった分だけ消える","E"],
+["link","他路線へ","⇥","tEdit","他路線へ：連絡先を選んで線路の端をクリック。端に接して波線二本と路線名が出て、印をクリックでその路線へ移動","L"],
+["pt","ポイント","⇶","tDrive","ポイント切替：ポイントは手動です。分岐点をクリックして進路を切り替える","P"],
+["start","列車の始点","▶","tDrive","列車の始点：線路上をクリックで列車ごとの始点を追加（長さは現在の選択）。繰り返しクリックで向き変更、最後に削除","S"],
+["stopPos","停車位置","停","tDrive","停車位置：線路上をクリックで設置。繰り返しクリックで止まる方向（両方向→→←↓↑）が変わり、最後に削除","K"],
+["warp","ワープ","瞬","tDrive","ワープ：線路上をクリックすると列車がそこへ移動します。同じ場所を繰り返しクリックで向きが変わります","W"],
+["endPt","終点","終","tDrive","終点：線路上をクリックで列車ごとの終点を置く。その編成が着くと運行終了します。もう一度クリックで削除","F"]];
+TOOLS.forEach(([k,n,ic,grp,hint,key])=>{const b=document.createElement("button");
+ b.innerHTML=n+(key?' <small style="opacity:.55">'+key+'</small>':'');
+ b.dataset.k=k;b.title=hint+(key?" ("+key+")":"");
+ b.onclick=()=>setTool(tool===k?"sel":k);$(grp).appendChild(b)});
+function setTool(k){tool=k;st0=null;dragFrom=null;mark();draw()}
+function mark(){document.querySelectorAll("[data-k]").forEach(b=>{const on=b.dataset.k===tool;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on)});
+ document.body.dataset.tool=tool;const t=TOOLS.find(t=>t[0]===tool);$("hint").textContent=t?t[4]:""}
+function ls(op,k,v){try{if(op==="g")return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
+const bit=k=>platAt.has(k)?1<<platAt.get(k):0;
+const pc=m=>{let n=0;while(m){n+=m&1;m>>=1}return n};
+function build(){adj=new Map();platAt=new Map();blk=new Set();let pi=0;
+ const add=(a,b)=>{if(!adj.has(a))adj.set(a,new Set());adj.get(a).add(b)};
+ items.forEach(it=>{if(it.t!=="line"&&it.t!=="plat")return;
+  const dx=Math.sign(it.x2-it.x1),dy=Math.sign(it.y2-it.y1),n=Math.max(Math.abs(it.x2-it.x1),Math.abs(it.y2-it.y1));
+  let x=it.x1,y=it.y1;
+  for(let i=0;i<=n;i++){
+   if(it.t==="line"&&i<n){const a=K(x,y),b=K(x+dx,y+dy);add(a,b);add(b,a);if(it.d===1)blk.add(b+">"+a);else if(it.d===-1)blk.add(a+">"+b)}
+   if(it.t==="plat"){const w=(it.w===undefined||it.w==="a")?autoItemW(it):it.w;if(w&1)platAt.set(K(x,y),pi);if(w&2)platAt.set(K(x+dy,y-dx),pi)}
+   x+=dx;y+=dy}
+  if(it.t==="plat")pi++});
+ buildPlatJudgement();nb=new Map();
+ adj.forEach((s,k)=>{const[x,y]=P(k);nb.set(k,[...s].sort((a,b)=>{const A=P(a),B=P(b);return Math.atan2(A[1]-y,A[0]-x)-Math.atan2(B[1]-y,B[0]-x)}))});
+ if(start){const l=nb.get(K(start.x,start.y));if(!l)start=null;else start.d%=l.length}}
+function dotv(c,p,n){const[cx,cy]=P(c),[px,py]=P(p),[nx,ny]=P(n);const ix=cx-px,iy=cy-py,ox=nx-cx,oy=ny-cy;return(ix*ox+iy*oy)/(Math.hypot(ix,iy)*Math.hypot(ox,oy))}
+const fwd=(c,p)=>{const[cx,cy]=P(c);const br=items.some(it=>it.t==="bridge"&&it.x===cx&&it.y===cy);return(nb.get(c)||[]).filter(n=>n!==p&&!blk.has(c+">"+n)&&dotv(c,p,n)>(br?0.99:0.7))};
+function pick(c,p){const f=fwd(c,p);if(!f.length)return null;const ch=(nb.get(c)||[])[pts[c]|0];
+ if(f.includes(ch))return ch;return f.reduce((a,b)=>dotv(c,p,a)>=dotv(c,p,b)?a:b)}
+const isSeg=t=>t==="plat"||t==="fence"||t==="pdoor"||t.startsWith("line");
+const ax=(a,b)=>Math.abs(b.x-a.x)>=Math.abs(b.y-a.y)?{x:b.x,y:a.y}:{x:a.x,y:b.y};
+const inStn=k=>{const[x,y]=P(k);return items.some(it=>it.t==="stn"&&x>=it.x1&&x<=it.x2&&y>=it.y1&&y<=it.y2)};
+function commitStn0(p){if(p.x!==st0.x&&p.y!==st0.y){push();const it={t:"stn",x1:Math.min(st0.x,p.x),y1:Math.min(st0.y,p.y),x2:Math.max(st0.x,p.x),y2:Math.max(st0.y,p.y),s:""};items.push(it);askName(v=>{if(v){it.s=v;commit()}})}st0=null;dragFrom=null;commit()}
+const fin=p=>tool==="stn"?commitStn(p):tool==="plat"?commitPlat(p):commitSeg(p);
+function arrows(){items.forEach(it=>{if(it.t!=="line"||!it.d)return;
+ const dx=Math.sign(it.x2-it.x1),dy=Math.sign(it.y2-it.y1),n=Math.max(Math.abs(it.x2-it.x1),Math.abs(it.y2-it.y1)),a0=Math.atan2(dy,dx)*180/Math.PI,L=Math.hypot(dx,dy)||1;
+ const ds=it.d===2?[[0,-5],[180,5]]:[[it.d<0?180:0,0]];
+ for(let i=0;i<n;i+=2)ds.forEach(([r,o])=>{const cx=(it.x1+dx*(i+.5))*G-dy/L*o,cy=(it.y1+dy*(i+.5))*G+dx/L*o;
+  el("path",{d:"M7 0L-5 -5L-2 0L-5 5Z",fill:"var(--pt)",transform:"translate("+cx+","+cy+") rotate("+(a0+r)+")"})})})}
+function bbU(l){const b={x1:1e9,y1:1e9,x2:-1e9,y2:-1e9};l.forEach(it=>{const a=it.x1!==undefined?[Math.min(it.x1,it.x2),Math.min(it.y1,it.y2),Math.max(it.x1,it.x2),Math.max(it.y1,it.y2)]:[it.x,it.y,it.x,it.y];
+ b.x1=Math.min(b.x1,a[0]);b.y1=Math.min(b.y1,a[1]);b.x2=Math.max(b.x2,a[2]);b.y2=Math.max(b.y2,a[3])});return b}
+function selBox(){const sl=items.filter(it=>sel.has(it));if(!sl.length)return;const b=bbU(sl);
+ el("rect",{x:b.x1*G-10,y:b.y1*G-26,width:(b.x2-b.x1)*G+20,height:(b.y2-b.y1)*G+36,fill:"none",stroke:"var(--pt)","stroke-width":2,"stroke-dasharray":"6 4"})}
+function shift(it,dx,dy){if(it.x1!==undefined){it.x1+=dx;it.x2+=dx;it.y1+=dy;it.y2+=dy}else{it.x+=dx;it.y+=dy}}
+cv.addEventListener("pointermove",e=>{if(pinchOn||!mv)return;const p=snap(e),dx=p.x-mv.l.x,dy=p.y-mv.l.y;if(!dx&&!dy)return;
+ items.forEach(it=>{if(sel.has(it))shift(it,dx,dy)});if(mv.s&&start){start.x+=dx;start.y+=dy}mv.l=p;build();draw()});
+cv.addEventListener("pointerup",e=>{if(tool!=="sel"&&tool)return;
+ if(mv){mv=null;commit();return}
+ if(!st0)return;const p=snap(e),r={x1:Math.min(st0.x,p.x),y1:Math.min(st0.y,p.y),x2:Math.max(st0.x,p.x),y2:Math.max(st0.y,p.y)};
+ sel=new Set(items.filter(it=>{const b=bbU([it]);return b.x2>=r.x1&&b.x1<=r.x2&&b.y2>=r.y1&&b.y1<=r.y2}));st0=null;dragFrom=null;draw()});
+function saveR(){const r=routes[ri];r.items=items;r.start=start;r.pts=pts}
+function switchRoute(i){saveR();ri=i;const r=routes[i];items=r.items||[];start=r.start||null;pts=r.pts||{};hist=[];rs=[];sel=new Set();st0=null;build();refreshR();draw()}
+function refreshR(){const rs=$("route_s"),ls_=$("link_s"),pv=ls_.value;rs.innerHTML="";ls_.innerHTML="";
+ routes.forEach((r,i)=>{const o=document.createElement("option");o.value=i;o.textContent=r.name;rs.appendChild(o);
+  if(i!==ri){const q=document.createElement("option");q.value=r.id;q.textContent="→ "+r.name;ls_.appendChild(q)}});
+ rs.value=ri;if(!ls_.options.length){const q=document.createElement("option");q.value="";q.textContent="（他の路線なし）";ls_.appendChild(q)}else if(pv)ls_.value=pv}
+function transfer(lk){const ti=routes.findIndex(r=>r.id===lk.to);if(ti<0)return 0;const from=routes[ri].id;
+ switchRoute(ti);const bk=items.find(it=>it.t==="link"&&it.to===from);
+ const node=bk?K(bk.x,bk.y):(start?K(start.x,start.y):null),l=node&&nb.get(node);
+ if(!l){stop();msg.textContent="路線「"+routes[ti].name+"」に受け入れ先の線路がありません。";return 2}
+ tr={a:node,b:l[0],t:0,in:false};msg.textContent="路線「"+routes[ti].name+"」へ進入";return 1}
+$("route_s").onchange=()=>{stop();switchRoute(+$("route_s").value);ls("s","haisen-auto",data())};
+$("radd").onclick=()=>{const nm=$("rname").value.trim()||"路線"+(routes.length+1);saveR();routes.push({id:nid++,name:nm,items:[],start:null,pts:{}});stop();switchRoute(routes.length-1);$("rname").value="";ls("s","haisen-auto",data())};
+$("rren").onclick=()=>{const nm=$("rname").value.trim();if(!nm){msg.textContent="新しい路線名を入力欄に書いてから押してください。";return}routes[ri].name=nm;$("rname").value="";refreshR();draw();ls("s","haisen-auto",data())};
+let delArm=0;
+$("rdel").onclick=()=>{if(routes.length<2){msg.textContent="最後の1路線は削除できません。";return}
+ if(Date.now()-delArm>3000){delArm=Date.now();msg.textContent="もう一度押すと路線「"+routes[ri].name+"」を削除します。";return}
+ delArm=0;stop();const id=routes[ri].id;routes.splice(ri,1);routes.forEach(r=>{r.items=(r.items||[]).filter(it=>!(it.t==="link"&&it.to===id))});
+ ri=Math.min(ri,routes.length-1);const r=routes[ri];items=r.items;start=r.start||null;pts=r.pts||{};hist=[];rs=[];sel=new Set();build();refreshR();draw();ls("s","haisen-auto",data())};
+const nTr=()=>tool==="line2"?2:tool==="line3"?4:1;
+function segs(a,b,n){const q=(tool==="fence"||tool==="pdoor")?ax(a,b):dir(a,b),dx=Math.sign(q.x-a.x),dy=Math.sign(q.y-a.y),o=dx&&!dy?[0,1]:[1,0],r=[];
+ for(let i=0;i<n;i++)r.push([a.x+o[0]*i,a.y+o[1]*i,q.x+o[0]*i,q.y+o[1]*i]);return r}
+function commitSeg(p){const q=(tool==="fence"||tool==="pdoor")?ax(st0,p):dir(st0,p);
+ if(q.x!==st0.x||q.y!==st0.y){push();segs(st0,p,nTr()).forEach(g=>items.push({t:tool==="plat"?"plat":tool==="fence"?"fence":tool==="pdoor"?"pdoor":"line",x1:g[0],y1:g[1],x2:g[2],y2:g[3],...(tool==="plat"?{w:platWFor(Math.sign(g[2]-g[0]),Math.sign(g[3]-g[1]))}:{})}))}
+ st0=null;dragFrom=null;commit()}
+const sc=$("sc");let zoom=.75,panSt=null,eraseOn=false,curRaw=null,erasePushed=false,lastEraseQ=null;
+function resize(){cv.style.width=VW*zoom+"px";cv.style.height=VH*zoom+"px";cv.setAttribute("viewBox","0 0 "+VW+" "+VH);$("zoomLabel").textContent=Math.round(zoom*100)+"%"}
+function setZoom(z,cx,cy){const r=sc.getBoundingClientRect();if(cx===undefined){cx=r.width/2;cy=r.height/2}
+ const px=(sc.scrollLeft+cx)/zoom,py=(sc.scrollTop+cy)/zoom;zoom=Math.max(.25,Math.min(2.5,z));resize();
+ sc.scrollLeft=px*zoom-cx;sc.scrollTop=py*zoom-cy}
+function fitZoom(){const cw=sc.clientWidth,ch=sc.clientHeight;if(cw<50||ch<50)return;
+ let b=items.length?bbU(items):{x1:0,y1:0,x2:26,y2:17};
+ if(start){b.x1=Math.min(b.x1,start.x);b.y1=Math.min(b.y1,start.y);b.x2=Math.max(b.x2,start.x);b.y2=Math.max(b.y2,start.y)}
+ const w=Math.max(8,b.x2-b.x1+4),h=Math.max(6,b.y2-b.y1+4);
+ zoom=Math.max(.25,Math.min(1.6,cw/(w*G),ch/(h*G)));resize();
+ sc.scrollLeft=Math.max(0,(b.x1-2)*G*zoom);sc.scrollTop=Math.max(0,(b.y1-2)*G*zoom)}
+$("zoomIn").onclick=()=>setZoom(zoom*1.25);
+$("zoomOut").onclick=()=>setZoom(zoom/1.25);
+$("zoomFit").onclick=fitZoom;
+sc.addEventListener("wheel",e=>{e.preventDefault();
+ const r=sc.getBoundingClientRect();setZoom(zoom*(e.deltaY<0?1.12:1/1.12),e.clientX-r.left,e.clientY-r.top)},{passive:false});
+cv.addEventListener("pointermove",e=>{if(pinchOn)return;if(panSt){sc.scrollLeft=panSt.l-(e.clientX-panSt.x);sc.scrollTop=panSt.t-(e.clientY-panSt.y)}});
+cv.addEventListener("pointerup",()=>{panSt=null;eraseOn=false;lastEraseQ=null});
+cv.addEventListener("pointerup",e=>{if(!st0||!dragFrom||(!isSeg(tool)&&tool!=="stn"))return;const p=snap(e);
+ if(p.x!==dragFrom.x||p.y!==dragFrom.y)fin(p);else dragFrom=null});
+function el(n,a){const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);cv.appendChild(e);return e}
+function snap(e){const r=cv.getBoundingClientRect(),s=VW/r.width;
+ return{x:Math.max(0,Math.min(W,Math.round((e.clientX-r.left)*s/G))),y:Math.max(0,Math.min(H,Math.round((e.clientY-r.top)*s/G)))}}
+function dir(a,b){let dx=b.x-a.x,dy=b.y-a.y;const ax=Math.abs(dx),ay=Math.abs(dy);
+ if(ax>ay*2)dy=0;else if(ay>ax*2)dx=0;else{const m=Math.max(ax,ay);dx=Math.sign(dx)*m;dy=Math.sign(dy)*m}
+ return{x:a.x+dx,y:a.y+dy}}
+function draw(){cv.innerHTML="";
+ for(let i=0;i<=W;i++)el("line",{x1:i*G,y1:0,x2:i*G,y2:H*G,stroke:"var(--grid)","stroke-width":.5});
+ for(let j=0;j<=H;j++)el("line",{x1:0,y1:j*G,x2:W*G,y2:j*G,stroke:"var(--grid)","stroke-width":.5});
+ items.forEach(it=>{if(it.t!=="stn")return;
+  el("rect",{x:it.x1*G+4,y:it.y1*G+4,width:(it.x2-it.x1)*G-8,height:(it.y2-it.y1)*G-8,fill:"var(--ac)","fill-opacity":.15,stroke:"var(--ac)","stroke-width":2,rx:4});
+  });
+ drawPlatBlocks();
+ items.forEach(it=>{
+  if(it.t==="line")el("line",{x1:it.x1*G,y1:it.y1*G,x2:it.x2*G,y2:it.y2*G,stroke:"var(--fg)","stroke-width":3,"stroke-linecap":"round"});
+  else if(it.t==="plat"){}
+  else if(it.t==="sig"){el("line",{x1:it.x*G,y1:it.y*G,x2:it.x*G,y2:it.y*G-16,stroke:"var(--fg)","stroke-width":2});el("circle",{cx:it.x*G,cy:it.y*G-20,r:5,fill:"#d33"})}
+  else if(it.t==="stn"){}
+  else if(it.t==="fence")drawFence(it);
+  else if(it.t==="bump"){const l=nb.get(K(it.x,it.y)),n=l&&l[0]?P(l[0]):null,dx=n?n[0]-it.x:1,dy=n?n[1]-it.y:0,L=Math.hypot(dx,dy)||1,ux=-dy/L*11,uy=dx/L*11,cx=it.x*G,cy=it.y*G;
+   el("line",{x1:cx-ux,y1:cy-uy,x2:cx+ux,y2:cy+uy,stroke:"var(--fg)","stroke-width":5,"stroke-linecap":"round"})}
+  else if(it.t==="link"){const r=routes.find(r=>r.id===it.to),nm=(r?r.name:"?"),w=nm.length*13+14;
+   /* 実際の線路の端を探して、波線が必ず線路に接する位置に置く */
+   let dx=1,dy=0,ex=it.x,ey=it.y,best=null;
+   items.forEach(sg=>{if(sg.t!=="line")return;
+    const vx=sg.x2-sg.x1,vy=sg.y2-sg.y1,L2=vx*vx+vy*vy;if(!L2)return;
+    let u=((it.x-sg.x1)*vx+(it.y-sg.y1)*vy)/L2;u=Math.max(0,Math.min(1,u));
+    const qx=sg.x1+vx*u,qy=sg.y1+vy*u,dist=Math.hypot(it.x-qx,it.y-qy);
+    const atEnd=(u===0||u===1)?0:1;
+    const score=dist*10+atEnd;
+    if(!best||score<best.score)best={score,sg,u,qx,qy}});
+   if(best){const sg=best.sg;
+    if(best.u===0){ex=sg.x1;ey=sg.y1;dx=sg.x1-sg.x2;dy=sg.y1-sg.y2}
+    else if(best.u===1){ex=sg.x2;ey=sg.y2;dx=sg.x2-sg.x1;dy=sg.y2-sg.y1}
+    else{const d1=Math.hypot(it.x-sg.x1,it.y-sg.y1),d2=Math.hypot(it.x-sg.x2,it.y-sg.y2);
+     if(d1<=d2){ex=sg.x1;ey=sg.y1;dx=sg.x1-sg.x2;dy=sg.y1-sg.y2}
+     else{ex=sg.x2;ey=sg.y2;dx=sg.x2-sg.x1;dy=sg.y2-sg.y1}}
+    const L=Math.hypot(dx,dy)||1;dx/=L;dy/=L}
+   const px=-dy,py=dx,x0=ex*G+dx*12,y0=ey*G+dy*12;
+   [-7,7].forEach(off=>{
+    let d="";
+    for(let u=-17;u<=17;u+=2.5){const a=Math.sin((u+17)/34*Math.PI*2.5)*3.5;
+     d+=(u===-17?"M":"L")+(x0+dx*(off+a)+px*u).toFixed(1)+" "+(y0+dy*(off+a)+py*u).toFixed(1)}
+    el("path",{d,fill:"none",stroke:"var(--fg)","stroke-width":3,"stroke-linecap":"round"})});
+   const po=Math.abs(px)>Math.abs(py)?w/2+12:30;
+   /* 路線名がどの線路にも被らない位置を選ぶ（複線の隣の線路など） */
+   const segHit=(ax,ay,bx2,by2,rx,ry)=>{
+    const inside=(x,y)=>x>=rx&&x<=rx+w+6&&y>=ry&&y<=ry+26;
+    if(inside(ax,ay)||inside(bx2,by2))return true;
+    const cross=(cx,cy,dx2,dy2)=>{const den=(bx2-ax)*(dy2-cy)-(by2-ay)*(dx2-cx);
+     if(!den)return false;
+     const t=((cx-ax)*(dy2-cy)-(cy-ay)*(dx2-cx))/den,
+           u=((cx-ax)*(by2-ay)-(cy-ay)*(bx2-ax))/den;
+     return t>=0&&t<=1&&u>=0&&u<=1};
+    return cross(rx,ry,rx+w+6,ry)||cross(rx+w+6,ry,rx+w+6,ry+26)||
+           cross(rx+w+6,ry+26,rx,ry+26)||cross(rx,ry+26,rx,ry)};
+   const bd=26+Math.abs(dx)*w/2+Math.abs(dy)*10;
+   const cands=[[px*po,py*po],[-px*po,-py*po],[dx*bd,dy*bd],
+    [dx*bd+px*po,dy*bd+py*po],[dx*bd-px*po,dy*bd-py*po],
+    [px*(po+34),py*(po+34)],[-px*(po+34),-py*(po+34)],[dx*(bd+44),dy*(bd+44)]];
+   let bx=x0+cands[0][0]-w/2,by=y0+cands[0][1]-10;
+   for(const[ox,oy]of cands){const cx=x0+ox-w/2,cy=y0+oy-10;
+    if(!items.some(sg=>sg.t==="line"&&segHit(sg.x1*G,sg.y1*G,sg.x2*G,sg.y2*G,cx-3,cy-3))){bx=cx;by=cy;break}}
+   el("rect",{x:bx,y:by,width:w,height:20,rx:5,fill:"var(--panel)",stroke:"var(--fg)","stroke-width":2});
+   const t=el("text",{x:bx+7,y:by+15,"font-size":13,fill:"var(--fg)"});t.textContent=nm}
+  else{const t=el("text",{x:it.x*G,y:it.y*G,"font-size":15,fill:"var(--fg)","text-anchor":"middle"});t.textContent=it.s}});
+ items.forEach(it=>{if(it.t!=="stn"||!it.s)return;
+  const tw=[...it.s].reduce((a,c)=>a+(c.codePointAt(0)>255?17:9.5),0)+16;
+  const lx=it.x1*G+6,ly=it.y1*G+6;
+  el("rect",{x:lx,y:ly,width:tw,height:25,rx:6,fill:"var(--panel)","fill-opacity":.95,stroke:"var(--ac)","stroke-width":2});
+  const t=el("text",{x:lx+8,y:ly+18,"font-size":16,"font-weight":700,fill:"var(--fg)"});t.textContent=it.s});
+ arrows();selBox();
+ nb.forEach((l,k)=>{if(l.length<3)return;{const[bx,by]=P(k);if(items.some(it=>it.t==="bridge"&&it.x===bx&&it.y===by))return}const[x,y]=P(k),[nx,ny]=P(l[pts[k]|0]||l[0]);
+  el("line",{x1:x*G,y1:y*G,x2:(x+(nx-x)*.6)*G,y2:(y+(ny-y)*.6)*G,stroke:"var(--pt)","stroke-width":6,"stroke-linecap":"round"});
+  el("circle",{cx:x*G,cy:y*G,r:7,fill:"none",stroke:"var(--pt)","stroke-width":2})});
+ if(start){const s=K(start.x,start.y),l=nb.get(s);
+  if(l&&l[start.d]){const n=P(l[start.d]);const a=Math.atan2(n[1]-start.y,n[0]-start.x)*180/Math.PI;
+   el("path",{d:"M10 0L-6 -7L-6 7Z",fill:"var(--ok)",transform:"translate("+start.x*G+","+start.y*G+") rotate("+a+")"})}}
+ if(tool==="erase"&&curRaw&&!run){const t=findEraseTarget(curRaw);
+  if(t&&t.kind==="edge")el("line",{x1:t.a.x*G,y1:t.a.y*G,x2:t.b.x*G,y2:t.b.y*G,stroke:"var(--ng)","stroke-width":9,"stroke-linecap":"round",opacity:.65});
+  else if(t&&t.kind==="stn")el("rect",{x:t.cx*G,y:t.cy*G,width:G,height:G,fill:"var(--ng)",opacity:.35});
+  else if(t)el("circle",{cx:t.x*G,cy:t.y*G,r:12,fill:"none",stroke:"var(--ng)","stroke-width":3,opacity:.8})}
+ if(st0&&cur&&isSeg(tool)&&(tool!=="plat"||cur.x===st0.x||cur.y===st0.y))segs(st0,cur,nTr()).forEach(g=>el("line",{x1:g[0]*G,y1:g[1]*G,x2:g[2]*G,y2:g[3]*G,stroke:"var(--ac)","stroke-width":2,"stroke-dasharray":"5 4"}));
+ if(st0&&cur&&(tool==="stn"||tool==="sel"||tool==="plat"||!tool))el("rect",{x:Math.min(st0.x,cur.x)*G,y:Math.min(st0.y,cur.y)*G,width:Math.abs(cur.x-st0.x)*G,height:Math.abs(cur.y-st0.y)*G,fill:tool==="plat"?"var(--plat)":"none","fill-opacity":tool==="plat"?.3:1,stroke:"var(--ac)","stroke-width":2,"stroke-dasharray":"5 4"});
+ if(st0)el("circle",{cx:st0.x*G,cy:st0.y*G,r:5,fill:"var(--ac)"});
+ if(tr){const[ax,ay]=P(tr.a),[bx,by]=P(tr.b),x=(ax+(bx-ax)*tr.t)*G,y=(ay+(by-ay)*tr.t)*G,g=Math.atan2(by-ay,bx-ax)*180/Math.PI;
+  void(x,y,g)}
+ $("undo").disabled=!hist.length;$("redo").disabled=!(typeof rs!=="undefined"&&rs.length);
+ const nSel=items.filter(it=>sel.has(it)).length;
+ $("selBar").hidden=!nSel;if(nSel)$("selInfo").textContent=nSel+"個を選択中";
+ $("passed").textContent="駅・ホーム通過 "+passed+"回";
+ $("stat").textContent=routes[ri].name+" ・ 部品 "+items.length+"個"+(start?" ・ 始点あり":" ・ 始点なし")}
+function push(){hist.push(JSON.stringify(items));if(hist.length>50)hist.shift();rs=[]}
+function data(){saveR();return JSON.stringify({v:3,routes,ri,nid})}
+function setData(t){const o=JSON.parse(t);
+ if(o&&o.v===3&&o.routes&&o.routes.length){routes=o.routes;ri=Math.min(o.ri|0,routes.length-1);nid=o.nid||routes.reduce((m,r)=>Math.max(m,r.id),0)+1;
+  const r=routes[ri];items=r.items||[];start=r.start||null;pts=r.pts||{}}
+ else{if(Array.isArray(o)){items=o;start=null;pts={}}else{items=o.items||[];start=o.start||null;pts=o.pts||{}}
+  routes=[{id:1,name:"路線1",items,start,pts}];ri=0;nid=2}
+ sel=new Set();refreshR();resize()}
+function commit(){build();draw();ls("s","haisen-auto",data())}
+function dist(it,p){
+ if(it.t==="stn")return .3+Math.hypot(Math.max(it.x1-p.x,0,p.x-it.x2),Math.max(it.y1-p.y,0,p.y-it.y2));
+ if(it.t==="line"||it.t==="plat"||it.t==="fence"||it.t==="pdoor"){const dx=it.x2-it.x1,dy=it.y2-it.y1,l=dx*dx+dy*dy;let u=l?((p.x-it.x1)*dx+(p.y-it.y1)*dy)/l:0;u=Math.max(0,Math.min(1,u));return Math.hypot(it.x1+u*dx-p.x,it.y1+u*dy-p.y)}
+ return Math.hypot(it.x-p.x,it.y-p.y)}
+cv.addEventListener("pointermove",e=>{if(pinchOn)return;cur=snap(e);curRaw=rawSnap(e);if(eraseOn&&tool==="erase"&&e.buttons)eraseAt(curRaw);if(!run&&!panSt)draw()});
+cv.addEventListener("pointerleave",()=>{cur=null;if(!run)draw()});
+cv.addEventListener("pointerdown",e=>{if(e.isPrimary===false)return;if(tool==="pan"||e.shiftKey||e.button===1){panSt={x:e.clientX,y:e.clientY,l:sc.scrollLeft,t:sc.scrollTop};try{cv.setPointerCapture(e.pointerId)}catch(_){}return}
+ try{cv.setPointerCapture(e.pointerId)}catch(_){}
+ const p=snap(e),k=K(p.x,p.y);cur=p;curRaw=rawSnap(e);
+ if(isSeg(tool)){
+  if(!st0){st0=p;dragFrom=p;draw();return}
+  if(tool==="plat")commitPlat(p);else commitSeg(p)}
+ else if(tool==="stn"){if(!st0){st0=p;dragFrom=p;draw();return}commitStn(p)}
+ else if(tool==="dir"){let bi=-1,bd=.8;items.forEach((it,i)=>{if(it.t!=="line")return;const d=dist(it,p);if(d<bd){bd=d;bi=i}});
+  if(bi>=0){push();const it=items[bi];it.d=it.d===1?-1:it.d===-1?2:it.d===2?0:1;commit()}}
+ else if(tool==="sel"||!tool){const sl=items.filter(it=>sel.has(it)),b=bbU(sl);
+  if(sl.length&&p.x>=b.x1&&p.x<=b.x2&&p.y>=b.y1&&p.y<=b.y2){push();pts={};mv={l:p,s:!!start&&start.x>=b.x1&&start.x<=b.x2&&start.y>=b.y1&&start.y<=b.y2}}
+  else{sel=new Set();st0=p;dragFrom=p;draw()}}
+ else if(tool==="link"){const ex=items.find(it=>it.t==="link"&&it.x===p.x&&it.y===p.y);
+  if(ex){const ti=routes.findIndex(r=>r.id===ex.to);if(ti>=0){stop();switchRoute(ti);ls("s","haisen-auto",data())}}
+  else{const to=+$("link_s").value;if(!to){msg.textContent="つなぐ先の路線がありません。先に路線を追加してください。";return}push();items.push({t:"link",x:p.x,y:p.y,to});commit()}}
+ else if(tool==="bump"){if(!items.some(it=>it.t==="bump"&&it.x===p.x&&it.y===p.y)){push();items.push({t:"bump",x:p.x,y:p.y});commit()}}
+ else if(tool==="sig"){push();items.push({t:"sig",x:p.x,y:p.y});commit()}
+ else if(tool==="text"){askName(s=>{if(s){push();items.push({t:"text",x:p.x,y:p.y,s});commit()}},"","文字を入力")}
+ else if(tool==="erase"){eraseOn=true;erasePushed=false;lastEraseQ=null;eraseAt(curRaw)}
+ else if(tool==="pt"){const l=nb.get(k);if(l&&l.length>=3){pts[k]=((pts[k]|0)+1)%l.length;commit()}}
+ else if(tool==="start"){}});
+function stop(){run=false;tr=null;$("run").textContent="▶ 走らせる";draw()}
+$("run").onclick=()=>{if(run){stop();return}
+ if(!start){msg.textContent="先に「列車の始点」をつなぎ線路の上に置いてください。";return}
+ const s=K(start.x,start.y);tr={a:s,b:nb.get(s)[start.d],t:0};run=true;passed=0;clk=0;updDate();last=performance.now();$("run").textContent="■ 止める";msg.textContent=autoPt?"走行中。ポイントは通過するたび自動で切り替わります。":"走行中。ポイント切替で進路を変えられます。";requestAnimationFrame(tick)};
+function tick(ts){if(!run)return;const dt=Math.min(.05,(ts-last)/1000);last=ts;const f=paused?0:spd;clk+=dt*f;if(tr.dwell>0){tr.dwell-=dt*f;if(tr.dwell<=0)msg.textContent="発車しました。";$("clock").textContent=fmt(clk);updDate();draw();requestAnimationFrame(tick);return}{const[ax2,ay2]=P(tr.a),[bx2,by2]=P(tr.b);tr.t+=dt*SP*f/(Math.hypot(bx2-ax2,by2-ay2)||1)}
+ while(tr.t>=1){tr.t-=1;const c=tr.b,p=tr.a;{const faces=platAt.get(c),stn=inStn(c);let add=0;if(faces)faces.forEach(f=>{if(!tr.faces||!tr.faces.has(f))add++});if(stn&&!faces&&!tr.inStn)add++;if(add){passed+=add;msg.textContent="駅・ホーム通過："+passed+"回"}tr.faces=faces?new Set(faces):new Set();tr.inStn=stn}
+  {const[cx,cy]=P(c),lk=items.find(it=>it.t==="link"&&it.x===cx&&it.y===cy);
+   if(lk){const q=transfer(lk);if(q===1){tr.t=0;continue}if(q===2)return}}
+  let n=pick(c,p);if(!n){if((nb.get(c)||[]).length===1){if(doTurnaround(c,p))break;n=p}else{stop();msg.textContent="進めないため停止しました（急カーブ・一方通行の逆走は通れません）。";return}}
+  if(autoPt&&n!==p){const f=fwd(c,p);if(f.length>1)pts[c]=(nb.get(c)||[]).indexOf(f[(f.indexOf(n)+1)%f.length])}
+  {const[cx,cy]=P(c);
+   if(tr.lastStop&&tr.lastStop!==c)tr.lastStop=null;
+   const[px,py]=P(p),tvx=Math.sign(cx-px),tvy=Math.sign(cy-py);
+   const sm=items.find(it=>it.t==="stop"&&it.x===cx&&it.y===cy&&it.cars===trainCars&&(!it.d||(it.dx===tvx&&it.dy===tvy)));
+   if(sm&&tr.lastStop!==c){tr.a=c;tr.b=n;tr.t=0;tr.dwell=(sm.dwell!==undefined?sm.dwell:stopDwell);tr.lastStop=c;
+    msg.textContent=trainCars+"両編成が停車中（"+fmtDwell(tr.dwell)+"）";break}}
+  tr.a=c;tr.b=n}
+ $("clock").textContent=fmt(clk);updDate();draw();requestAnimationFrame(tick)}
+let rs=[],clip=null,pn=0,spd=1,clk=0,paused=false,lx=100,ly=100;
+const fmt=m=>{const t=300+m,h=Math.floor(t/60)%24,mm=Math.floor(t%60);return String(h).padStart(2,"0")+":"+String(mm).padStart(2,"0")};
+function spUi(){document.querySelectorAll("[data-sp]").forEach(x=>x.classList.toggle("on",+x.dataset.sp===(paused?0:spd)))}
+document.querySelectorAll("[data-sp]").forEach(b=>b.onclick=()=>{const v=+b.dataset.sp;if(v===0)paused=!paused;else{spd=v;paused=false}spUi()});
+["pointermove","pointerdown"].forEach(t=>document.addEventListener(t,e=>{lx=e.clientX;ly=e.clientY}));
+function askName(cb){const old=document.getElementById("nm");if(old)old.remove();
+ const i=document.createElement("input");i.id="nm";i.type="text";i.placeholder="名前を入力してEnter";
+ i.style.cssText="position:fixed;z-index:9;width:11em;left:"+Math.max(0,Math.min(lx,innerWidth-190))+"px;top:"+Math.max(0,Math.min(ly,innerHeight-44))+"px";
+ let done=false;const end=v=>{if(done)return;done=true;i.remove();if(v!==null)cb(v.trim())};
+ i.onkeydown=ev=>{ev.stopPropagation();if(ev.key==="Enter")end(i.value);else if(ev.key==="Escape")end(null)};
+ i.onblur=()=>end(null);document.body.appendChild(i);setTimeout(()=>i.focus(),0)}
+function undo(){if(hist.length){rs.push(JSON.stringify(items));items=JSON.parse(hist.pop());st0=null;sel=new Set();commit()}}
+function redo(){if(rs.length){hist.push(JSON.stringify(items));items=JSON.parse(rs.pop());st0=null;sel=new Set();commit()}}
+$("undo").onclick=undo;$("redo").onclick=redo;
+function rawSnap(e){const r=cv.getBoundingClientRect(),sc2=VW/r.width;
+ return{x:Math.max(0,Math.min(W,(e.clientX-r.left)*sc2/G)),y:Math.max(0,Math.min(H,(e.clientY-r.top)*sc2/G))}}
+function segDist(q,a,b){const dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy;let u=l?((q.x-a.x)*dx+(q.y-a.y)*dy)/l:0;u=Math.max(0,Math.min(1,u));
+ return Math.hypot(a.x+u*dx-q.x,a.y+u*dy-q.y)}
+function findEraseTarget(q){if(!q)return null;let best=null,bd=.6,stn=null;
+ items.forEach((it,idx)=>{
+  if(it.t==="line"||it.t==="plat"||it.t==="fence"||it.t==="pdoor"){
+   const dx=Math.sign(it.x2-it.x1),dy=Math.sign(it.y2-it.y1),n=Math.max(Math.abs(it.x2-it.x1),Math.abs(it.y2-it.y1));
+   for(let i=0;i<n;i++){const a={x:it.x1+dx*i,y:it.y1+dy*i},b={x:a.x+dx,y:a.y+dy};
+    const d=segDist(q,a,b)+(it.t==="line"?.15:0);
+    if(d<bd){bd=d;best={kind:"edge",idx,a,b}}}}
+  else if(it.t==="stn"){
+   if(q.x>=it.x1&&q.x<=it.x2&&q.y>=it.y1&&q.y<=it.y2&&!stn)
+    stn={kind:"stn",idx,cx:Math.min(it.x2-1,Math.max(it.x1,Math.floor(q.x))),cy:Math.min(it.y2-1,Math.max(it.y1,Math.floor(q.y)))}}
+  else{const d=Math.hypot(it.x-q.x,it.y-q.y)-.1;
+   if(d<bd){bd=d;best={kind:"point",idx,x:it.x,y:it.y}}}});
+ return best||stn}
+function eraseAt(q){if(!q)return;
+ if(lastEraseQ&&Math.hypot(q.x-lastEraseQ.x,q.y-lastEraseQ.y)<.45)return;
+ const t=findEraseTarget(q);if(!t)return;
+ if(!erasePushed){push();erasePushed=true}
+ const it=items[t.idx];
+ if(t.kind==="edge"){const pieces=[];
+  if(t.a.x!==it.x1||t.a.y!==it.y1)pieces.push({...it,x2:t.a.x,y2:t.a.y});
+  if(t.b.x!==it.x2||t.b.y!==it.y2)pieces.push({...it,x1:t.b.x,y1:t.b.y});
+  items.splice(t.idx,1,...pieces)}
+ else if(t.kind==="stn"){const pieces=[];
+  const add=(x1,y1,x2,y2)=>{if(x2>x1&&y2>y1)pieces.push({t:"stn",x1,y1,x2,y2,s:""})};
+  add(it.x1,it.y1,it.x2,t.cy);add(it.x1,t.cy+1,it.x2,it.y2);
+  add(it.x1,t.cy,t.cx,t.cy+1);add(t.cx+1,t.cy,it.x2,t.cy+1);
+  if(it.s&&pieces.length)pieces.reduce((m,r)=>(r.x2-r.x1)*(r.y2-r.y1)>(m.x2-m.x1)*(m.y2-m.y1)?r:m).s=it.s;
+  items.splice(t.idx,1,...pieces)}
+ else items.splice(t.idx,1);
+ lastEraseQ={x:q.x,y:q.y};commit()}
+function delSel(){if(items.some(it=>sel.has(it))){push();items=items.filter(it=>!sel.has(it));sel=new Set();commit();return}
+ if(!cur)return;let bi=-1,bd=1.2;items.forEach((it,i)=>{const d=dist(it,cur);if(d<bd){bd=d;bi=i}});if(bi>=0){push();items.splice(bi,1);commit()}}
+document.addEventListener("click",e=>{if(e.target.tagName==="BUTTON")e.target.blur()});
+function clampShift(a,dx,dy){if(!a.length)return false;const b=bbU(a);dx=Math.max(-b.x1,Math.min(W-b.x2,dx));dy=Math.max(-b.y1,Math.min(H-b.y2,dy));a.forEach(it=>shift(it,dx,dy));return!!(dx||dy)}
+document.addEventListener("keydown",e=>{const tg=e.target.tagName;if(tg==="INPUT"||tg==="TEXTAREA"||tg==="SELECT")return;if(e.altKey||$("helpDlg").open||document.getElementById("nmWrap"))return;
+ const c=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();let h=true;
+ if(k==="backspace"||k==="delete")delSel();
+ else if(c&&k==="z"&&!e.shiftKey)undo();
+ else if(c&&(k==="y"||(k==="z"&&e.shiftKey)))redo();
+ else if(c&&k==="a"){sel=new Set(items);draw()}
+ else if(c&&k==="c"){if(sel.size){clip=JSON.stringify(items.filter(it=>sel.has(it)));pn=0}}
+ else if(c&&k==="x"){if(sel.size){clip=JSON.stringify(items.filter(it=>sel.has(it)));pn=0;push();items=items.filter(it=>!sel.has(it));sel=new Set();commit()}}
+ else if(c&&k==="d"){if(sel.size){push();const a=JSON.parse(JSON.stringify(items.filter(it=>sel.has(it))));dupShift(a,1);items.push(...a);sel=new Set(a);commit()}}
+ else if(c&&k==="v"){if(clip){push();pn++;const a=JSON.parse(clip);dupShift(a,pn);items.push(...a);sel=new Set(a);commit()}}
+ else if(c&&k==="s")$("save").click();
+ else if(k==="escape"){st0=null;dragFrom=null;mv=null;sel=new Set();draw()}
+ else if(k===" "){if(!e.repeat)$("run").click()}
+ else if(k.startsWith("arrow")&&items.some(it=>sel.has(it))){const dx=k==="arrowleft"?-1:k==="arrowright"?1:0,dy=k==="arrowup"?-1:k==="arrowdown"?1:0;
+  const a=items.filter(it=>sel.has(it)),b=bbU(a),mx=Math.max(-b.x1,Math.min(W-b.x2,dx)),my=Math.max(-b.y1,Math.min(H-b.y2,dy));
+  if(mx||my){push();a.forEach(it=>shift(it,mx,my));commit()}}
+ else if(!c&&{"1":"line","2":"line2","3":"line3","4":"plat","5":"stn","6":"sig","7":"bump","8":"fence","9":"dir","d":"pdoor","t":"bansen","v":"sel","h":"pan","e":"erase","l":"link","p":"pt","s":"start","k":"stopPos","b":"bridge","w":"warp","f":"endPt"}[k])setTool({"1":"line","2":"line2","3":"line3","4":"plat","5":"stn","6":"sig","7":"bump","8":"fence","9":"dir","d":"pdoor","t":"bansen","v":"sel","h":"pan","e":"erase","l":"link","p":"pt","s":"start","k":"stopPos","b":"bridge","w":"warp","f":"endPt"}[k]);
+ else if(k==="?"&&!c){if(!$("helpDlg").open)$("helpDlg").showModal()}
+ else if(!c&&(k==="+"||k==="="))setZoom(zoom*1.25);
+ else if(!c&&k==="-")setZoom(zoom/1.25);
+ else if(!c&&k==="0")fitZoom();
+ else h=false;
+ if(h)e.preventDefault()});
+let clrArm=0;$("clr").onclick=()=>{if(!items.length){msg.textContent="すでに空です。";return}
+ if(Date.now()-clrArm>3000){clrArm=Date.now();msg.textContent="もう一度押すと路線「"+routes[ri].name+"」を全消去します（元に戻すで復元できます）。";return}
+ clrArm=0;push();items=[];pts={};start=null;sel=new Set();stop();commit();msg.textContent="全消去しました。"};
+$("save").onclick=()=>{ls("s","haisen-"+$("slot").value,data());msg.textContent="スロット"+$("slot").value+"にセーブしました。"};
+$("load").onclick=()=>{const v=ls("g","haisen-"+$("slot").value);if(!v){msg.textContent="このスロットは空です。";return}
+ try{push();stop();setData(v);commit();msg.textContent="ロードしました。"}catch(e){msg.textContent="読み込みに失敗しました。"}};
+$("exp").onclick=()=>{$("io").style.display="block";$("io").value=data();$("io").select();
+ if(navigator.clipboard)navigator.clipboard.writeText($("io").value).then(()=>msg.textContent="データをコピーしました。保管してください。",()=>msg.textContent="データをコピーして保管してください。");
+ else msg.textContent="データをコピーして保管してください。"};
+$("imp").onclick=()=>{$("io").style.display="block";if(!$("io").value.trim()){msg.textContent="下の欄にデータを貼り付けてから押してください。";return}try{push();stop();setData($("io").value);commit();msg.textContent="読み込みました。"}catch(e){msg.textContent="データの形式が正しくありません。"}};
+let autoPt=false;
+function autoPtUi(){}
+
+autoPtUi();
+$("selDel").onclick=delSel;
+$("selDup").onclick=()=>{const a=JSON.parse(JSON.stringify(items.filter(it=>sel.has(it))));if(!a.length)return;
+ push();dupShift(a,1);items.push(...a);sel=new Set(a);commit();msg.textContent=a.length+"個を複製しました。"};
+$("dl").onclick=()=>{const blob=new Blob([data()],{type:"application/json"}),a=document.createElement("a");
+ a.href=URL.createObjectURL(blob);a.download="haisen-"+routes[ri].name+".json";a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),1000);msg.textContent="ファイルを保存しました。"};
+$("up").onclick=()=>$("fileIn").click();
+$("fileIn").onchange=e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
+ f.text().then(t=>{try{push();stop();setData(t);commit();fitZoom();msg.textContent="ファイルから読み込みました。"}catch(_){msg.textContent="データの形式が正しくありません。"}})};
+$("sample").onclick=()=>{push();stop();sel=new Set();pts={};
+ items=[{t:"stn",x1:8,y1:6,x2:14,y2:11,s:"サンプル駅"},
+  {t:"line",x1:2,y1:8,x2:20,y2:8},{t:"line",x1:6,y1:8,x2:8,y2:10},
+  {t:"line",x1:8,y1:10,x2:14,y2:10},{t:"line",x1:14,y1:10,x2:16,y2:8},
+  {t:"plat",x1:9,y1:8,x2:13,y2:8},{t:"sig",x:5,y:8},
+  {t:"text",x:11,y:13,s:"ポイントを切り替えると待避線へ"}];
+ build();const l=nb.get("3,8")||[];start={x:3,y:8,d:Math.max(0,l.indexOf("4,8"))};
+ commit();fitZoom();msg.textContent="サンプル配線を置きました。「▶ 走らせる」で発車。"+(autoPt?"自動ポイントで本線と待避線を交互に走ります。":"分岐点をポイント切替すると待避線に入ります。")};
+const THEMES=[["auto","◐ 自動"],["light","☀ 明るい"],["dark","☾ 暗い"]];
+function applyTheme(v){if(v==="auto")delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=v;
+ $("themeBtn").textContent=(THEMES.find(t=>t[0]===v)||THEMES[0])[1]}
+let theme=ls("g","haisen-theme")||"auto";applyTheme(theme);
+$("themeBtn").onclick=()=>{theme=THEMES[(THEMES.findIndex(t=>t[0]===theme)+1)%THEMES.length][0];ls("s","haisen-theme",theme);applyTheme(theme)};
+$("helpBtn").onclick=()=>{if(!$("helpDlg").open)$("helpDlg").showModal()};
+$("helpClose").onclick=()=>$("helpDlg").close();
+try{const a=ls("g","haisen-auto");if(a)setData(a)}catch(e){items=[]}
+refreshR();build();mark();resize();draw();
+requestAnimationFrame(()=>{if(items.length)fitZoom();
+ else msg.textContent="まずは単線を引くか、「サンプル配線を置く」を押してみてください。"});
+
+/* ===== チュートリアル ===== */
+let tutI=-1,tutTimer=null,tutBase=0,tutWelcome=false,tutBusy=false,tutList=null,tutName="チュートリアル",tutWelcomeTitle="配線略図ゲームへようこそ",tutWelcomeText="実際に線路を引いて列車を走らせながら、基本操作を覚えられます。練習用の路線を新しく作るので、今の配線はそのまま残ります。";
+const lineCells=()=>items.filter(it=>it.t==="line").reduce((a,it)=>a+Math.max(Math.abs(it.x2-it.x1),Math.abs(it.y2-it.y1)),0);
+const TUT=[
+ {title:"1. 線路を引こう",tool:"line",target:'[data-k="line"]',
+  text:"左の「単線」が選ばれています。右の広い部分を横にドラッグして、線路を1本引いてみてください。斜め45°にも引けます。",
+  check:()=>lineCells()>=4},
+ {title:"2. 駅を作ろう",tool:"stn",target:'[data-k="stn"]',
+  text:"「駅」を選びました。線路を囲むようにドラッグすると駅の範囲ができて、名前を入力できます（Enterで決定）。",
+  check:()=>items.some(it=>it.t==="stn")},
+ {title:"3. ホームを置こう",tool:"plat",target:'[data-k="plat"]',
+  text:"「ホーム」を選びました。線路の横をドラッグしてホームを置いてみてください。範囲を囲んで置くこともできます。駅の枠と重なると枠の中に収まり、白線は線路のある側だけに自動で付き、番線も駅ごとに自動で表示されます（ダブルクリック／スマホは長押しで変更でき、「1,2」と入れると縦列停車の複数番線になります）。",
+  check:()=>items.some(it=>it.t==="plat")},
+ {title:"4. 列車の始点を置こう",tool:"start",target:'[data-k="start"]',
+  text:"「列車の始点」を選びました。線路の上をクリックすると、列車の出発点と向きが決まります。もう一度クリックすると向きが変わります。",
+  check:()=>!!start||items.some(it=>it.t==="startPt")},
+ {title:"5. 列車を走らせよう",target:"#run",
+  text:"左の「▶ 走らせる」を押してみてください。時刻が進み、駅やホームを通ると通過回数が増えます。速度は画面上部のバー（⏸／×1〜×8）で変えられます。",
+  check:()=>run},
+ {title:"6. ポイントは手動で切り替えよう",target:'[data-k="pt"]',
+  text:"ポイントは手動です。「ポイント」ツールで分岐点をクリックすると進路が切り替わります。列車が来る前に切り替えておきましょう。",
+  check:null},
+ {title:"7. 消しゴムは一マスずつ",tool:"erase",target:'[data-k="erase"]',enter:()=>stop(),
+  text:"列車を止めました。「消しゴム」を選びました。線路の端を1マスだけ消してみてください。赤く表示された部分が消える場所で、ドラッグすればなぞった分だけ消えます。",
+  check:()=>lineCells()<tutBase},
+ {title:"8. 他路線へつなごう",tool:"link",target:'[data-k="link"]',
+  enter:()=>{if(routes.length<2){saveR();routes.push({id:nid++,name:"連絡先（練習）",items:[],start:null,pts:{}});refreshR()}},
+  text:"「他路線へ」を選びました。左欄の「連絡先」で行き先の路線を選んで、線路の端をクリックしてみてください。線路の端に接して波線二本と路線名が出ます。印をクリックするとその路線へ移動でき、列車もそのまま乗り入れます。相手側の路線にも同じ印を置くと、戻ってこられます。",
+  check:()=>items.some(it=>it.t==="link")},
+ {title:"9. サンプルとセーブ",target:"#sample",
+  text:"「サンプル配線を置く」で待避線のある配線をすぐ試せます。変更は自動保存され、スロットへのセーブやファイル保存もできます。困ったら左欄の下の方の「? 使い方」を見てください。",
+  check:null}];
+const setIn=(id,v)=>{const e=$(id);if(e)e.value=v};
+const HAISEN_TUT=[
+ {title:"1. 複線を引こう",tool:"line2",
+  text:"サンプルのような配線を一緒に作ります。まず「複線」で横に長くドラッグして、東行き・西行きの2本の線路を引きましょう。",
+  check:()=>lineCells()>=20},
+ {title:"2. 駅を3つ作ろう",tool:"stn",target:'[data-k="stn"]',
+  text:"「駅」で線路を囲んで駅を3つ作りましょう。名前は左から「あおば」「さくら」「うみ」がおすすめです。真ん中のさくら駅は少し広めに囲んでください。",
+  check:()=>items.filter(it=>it.t==="stn").length>=3},
+ {title:"3. ホームを置こう",tool:"plat",target:'[data-k="plat"]',
+  text:"「ホーム」で各駅の線路の横にホームを置きましょう。東行き線と西行き線の間や外側に、線路に沿ってドラッグします。番線は自動で付きます。",
+  check:()=>items.filter(it=>it.t==="plat").length>=3},
+ {title:"4. 待避線を作ろう",tool:"line",target:'[data-k="line"]',
+  text:"さくら駅で普通が快速に追い越される待避線を作ります。「単線」で東行き線から斜め45°に分岐して、少し離れたところを平行に引き、駅の先で斜めに戻して本線へ合流させましょう。分岐点が2か所できれば成功です。",
+  check:()=>lineCells()>=tutBase+12},
+ {title:"5. 引き込み線と渡り線",tool:"line",target:'[data-k="line"]',
+  text:"折り返し用の引き込み線を作ります。西行き線から斜めに東行き線へ渡る渡り線を引き、そこから斜めに分岐して行き止まりの引き込み線を引いてください。最後に「行き止まり」印を付けるとらしくなります。",
+  check:()=>lineCells()>=tutBase+8},
+ {title:"6. 信号をポイントの手前に",tool:"sig",
+  text:"「信号」で、待避線の入口と出口、渡り線の手前に信号を置きましょう。信号はポイントの手前に置くのが基本です。2つ以上置けたら次へ進みます。",
+  check:()=>items.filter(it=>it.t==="sig").length>=2},
+ {title:"7. パターンダイヤの始点",tool:"start",target:'[data-k="start"]',
+  enter:()=>{setIn("trainNo","101M");setIn("trainDest","うみ");setIn("trainType","普通");
+   setIn("startTime","05:00");setIn("patInterval","10");setIn("patCount","3")},
+  text:"運転欄に101M・うみ行・普通、走り始める時刻05:00、パターンダイヤ10分間隔×3本を入れておきました。「列車の始点」で東行き線の左端をクリックすると、101M・103M・105Mの始点がまとめて置かれます。",
+  check:()=>items.filter(it=>it.t==="startPt"&&it.pat).length>=3},
+ {title:"8. 停車位置と通過待ち",tool:"stopPos",
+  enter:()=>{setIn("stopMode","wait");setIn("waitFor","201M");setIn("platSel","2")},
+  text:"駅での扱いを「通過待ち（待避）」、相手を201M、発着ホームを2番線にしておきました。「停車位置」で待避線の上をクリックして、普通が快速を待つ場所を決めましょう。うみ駅にも停車位置を置くと終点らしくなります。",
+  check:()=>items.some(it=>it.t==="stop"&&it.mode==="wait")},
+ {title:"9. 快速と進路設定",tool:"routePt",
+  enter:()=>{setIn("trainNo","201M");setIn("trainDest","うみ");setIn("trainType","快速");
+   setIn("startTime","05:03");setIn("patInterval","10");setIn("patCount","3")},
+  text:"快速201Mの設定を入れておきました。まず「列車の始点」で東行き線の左端をクリックして快速の始点を置き、次に「進路設定」（R）で待避線の入口のポイントをクリックして、快速が本線をまっすぐ進む方向にしましょう。普通の進路は待避線へ入る方向に設定します。",
+  check:()=>items.some(it=>it.t==="routePt")},
+ {title:"10. 折り返し列車",tool:"stopPos",
+  enter:()=>{setIn("trainNo","111M");setIn("trainDest","さくら");setIn("trainType","普通");
+   setIn("stopMode","turn")},
+  text:"折り返し列車111Mさくら行の設定を入れておきました。西行き線の右端に始点を置き、さくら駅に停車位置、引き込み線の中に「折り返し」の停車位置を置きましょう。さくら駅に戻ったあとのうみ行の停車位置も置くと、行き先が変わる動きになります。",
+  check:()=>items.some(it=>it.t==="stop"&&it.mode==="turn")},
+ {title:"11. 走らせてみよう",target:"#run",
+  text:"「▶ 走らせる」を押しましょう。普通が待避線で快速に追い越され、折り返し列車が引き込み線に入るか見てみてください。止まってしまうときは、進路設定の方向と始点の向きを確認しましょう。",
+  check:()=>run},
+ {title:"12. 完成",target:"#sample",
+  text:"これがサンプル配線の作り方です。時刻表を開くと10分間隔で並んでいるはずです。完成形はサンプル欄の「パターンダイヤサンプル」でいつでも見られます。単線・環状線・貨物サンプルも同じ部品の組み合わせで作れます。",
+  check:null}];
+const cnt=t=>items.filter(it=>it.t===t).length;
+const HAISEN_TUTS={
+ "サンプル配線":[
+  {title:"1. 線路を引こう",tool:"line",target:'[data-k="line"]',
+   text:"サンプル配線の作り方です。まず「単線」で横に長く線路を引きましょう。",
+   check:()=>lineCells()>=15},
+  {title:"2. 待避線を作ろう",tool:"line",target:'[data-k="line"]',
+   text:"途中で斜め45°に分岐して平行に引き、少し先で斜めに戻して合流させます。これが待避線です。分岐点が2か所できます。",
+   check:()=>lineCells()>=tutBase+10},
+  {title:"3. 駅とホーム",tool:"stn",target:'[data-k="stn"]',
+   text:"「駅」で待避線のある場所を囲んで駅を作り、「ホーム」で本線と待避線の横にホームを置きましょう。",
+   check:()=>cnt("stn")>=1&&cnt("plat")>=1},
+  {title:"4. 信号とポイント",tool:"sig",
+   text:"「信号」を待避線の入口と出口のポイントの手前に置きましょう。ポイントは「ポイント」ツールでクリックして手動で切り替えます。",
+   check:()=>cnt("sig")>=2},
+  {title:"5. 始点を置いて走らせよう",tool:"start",target:'[data-k="start"]',
+   text:"「列車の始点」を線路の端に置いて、「▶ 走らせる」を押しましょう。待避線へ入るかどうかはポイントの向きで決まります。",
+   check:()=>run},
+  {title:"6. 完成",target:"#sample",
+   text:"完成形はサンプル欄の「サンプル配線を置く」で見られます。停車位置や進路設定を足すと、列車ごとに動きを決められます。",
+   check:null}],
+ "3駅の簡易路線":[
+  {title:"1. 単線を引こう",tool:"line",target:'[data-k="line"]',
+   text:"3駅の簡易路線の作り方です。「単線」で横に長く1本引きましょう。",
+   check:()=>lineCells()>=20},
+  {title:"2. 駅を3つ作ろう",tool:"stn",target:'[data-k="stn"]',
+   text:"「駅」で線路を囲んで、あおば・さくら・うみの3駅を作りましょう。",
+   check:()=>cnt("stn")>=3},
+  {title:"3. ホームと信号",tool:"plat",target:'[data-k="plat"]',
+   text:"各駅に「ホーム」を置き、「信号」を駅の出口に置きましょう。番線は自動で付きます。",
+   check:()=>cnt("plat")>=3},
+  {title:"4. 列車の設定と始点",tool:"start",target:'[data-k="start"]',
+   enter:()=>{setIn("trainNo","101M");setIn("trainDest","うみ");setIn("trainType","普通");setIn("startTime","05:00");setIn("patCount","1")},
+   text:"101M・うみ行・普通の設定を入れておきました。「列車の始点」をあおば駅の線路上に置きましょう。もう一度クリックすると向きが変わります。",
+   check:()=>cnt("startPt")>=1},
+  {title:"5. 停車位置と終点",tool:"stopPos",
+   enter:()=>{setIn("stopMode","stop");setIn("platSel","1")},
+   text:"「停車位置」で各駅の線路上をクリックして止まる場所を決めましょう。到着・発車時刻を入れるとダイヤになります。最後に「終点」をうみ駅の先に置きます。",
+   check:()=>cnt("stop")>=2},
+  {title:"6. 走らせて時刻表を見よう",target:"#run",
+   text:"「▶ 走らせる」を押して、各駅に止まるか見てみましょう。「時刻表」では駅・番線ごとの発着が見られます。",
+   check:()=>run},
+  {title:"7. 完成",target:"#sample",
+   text:"完成形はサンプル欄の「3駅の簡易路線サンプル」で見られます。",
+   check:null}],
+ "環状線（複線・追い越し）":[
+  {title:"1. 複線の環状線を引こう",tool:"line2",
+   text:"環状線の作り方です。「複線」で四角く一周引きましょう。四隅は直角にせず、斜め45°のカーブにすると列車が曲がれます。",
+   check:()=>lineCells()>=40},
+  {title:"2. 駅を5つ作ろう",tool:"stn",target:'[data-k="stn"]',
+   text:"あおば・もり・さくら・うみ・やまの5駅を環状線の上に作り、ホームも置きましょう。",
+   check:()=>cnt("stn")>=3},
+  {title:"3. 待避線を作ろう",tool:"line",target:'[data-k="line"]',
+   text:"もり駅の外回り線から斜めに分岐して待避線を作り、駅の先で合流させましょう。普通がここで快速に追い越されます。",
+   check:()=>lineCells()>=tutBase+10},
+  {title:"4. ワープ門でつなごう",tool:"warpGate",
+   text:"下辺の外回り線を少し切って、「ワープ門」で線路を2か所クリックして対の門を置くと、列車が飛んで環状に走り続けます。入口と出口に印と番号が付きます。",
+   check:()=>cnt("warpGate")>=1},
+  {title:"5. 信号はポイントの手前に",tool:"sig",
+   text:"待避線の入口・出口と渡り線の手前に信号を置きましょう。",
+   check:()=>cnt("sig")>=2},
+  {title:"6. 列車ごとの始点と進路",tool:"start",target:'[data-k="start"]',
+   enter:()=>{setIn("trainNo","101M");setIn("trainDest","外回り");setIn("trainType","普通");setIn("patCount","1")},
+   text:"101M普通の設定を入れておきました。始点を外回りに置き、「進路設定」（R）で待避線へ入る方向を決めましょう。快速201Mは本線をまっすぐ進む進路にします。",
+   check:()=>cnt("startPt")>=1},
+  {title:"7. 通過待ちと折り返し",tool:"stopPos",
+   enter:()=>{setIn("stopMode","wait");setIn("waitFor","201M")},
+   text:"もり駅の待避線に「通過待ち」の停車位置を置きましょう。相手201Mが通過するまで信号は赤のままです。うみ駅に「折り返し」の停車位置を置くと、向きを変えて戻る列車も作れます。",
+   check:()=>items.some(it=>it.t==="stop"&&it.mode==="wait")},
+  {title:"8. 走らせてみよう",target:"#run",
+   text:"「▶ 走らせる」を押して、追い越しと折り返しが起きるか見てみましょう。正面で止まってしまうときは、渡り線や開始時刻をずらして回避します。",
+   check:()=>run},
+  {title:"9. 完成",target:"#sample",
+   text:"完成形はサンプル欄の「環状線サンプル」で見られます。4編成が同時に走ります。",
+   check:null}],
+ "単線（列車交換・追い越し）":[
+  {title:"1. 単線を引こう",tool:"line",target:'[data-k="line"]',
+   text:"単線の作り方です。「単線」で横に長く1本引きましょう。単線では列車交換の場所が要ります。",
+   check:()=>lineCells()>=25},
+  {title:"2. 駅を3つ作ろう",tool:"stn",target:'[data-k="stn"]',
+   text:"あおば・さくら・うみの3駅を作り、ホームを置きましょう。さくらとうみは広めに囲んでください。",
+   check:()=>cnt("stn")>=3},
+  {title:"3. 待避線と交換線",tool:"line",target:'[data-k="line"]',
+   text:"さくら駅に待避線（追い越し用）、うみ駅に交換線（列車交換用）を、斜めに分岐して平行に引き、合流させて作りましょう。",
+   check:()=>lineCells()>=tutBase+16},
+  {title:"4. 信号はポイントの手前に",tool:"sig",
+   text:"待避線と交換線の入口・出口のポイントの手前に信号を置きましょう。",
+   check:()=>cnt("sig")>=3},
+  {title:"5. 両方向の始点",tool:"start",target:'[data-k="start"]',
+   enter:()=>{setIn("trainNo","101M");setIn("trainDest","うみ");setIn("trainType","普通");setIn("patCount","1")},
+   text:"101Mうみ行の設定を入れておきました。左端に東行きの始点を置き、列車番号を102M・あおば行に変えて右端に西行きの始点も置きましょう（向きはクリックで変えます）。",
+   check:()=>cnt("startPt")>=2},
+  {title:"6. 通過待ちと進路設定",tool:"stopPos",
+   enter:()=>{setIn("stopMode","wait");setIn("waitFor","201M")},
+   text:"さくら駅の待避線に101Mの「通過待ち」停車位置を置き、「進路設定」で101Mは待避線へ、快速201Mは本線へ進む方向を決めましょう。うみ駅の交換線では102Mが東行きを待ちます。",
+   check:()=>items.some(it=>it.t==="stop"&&it.mode==="wait")},
+  {title:"7. 走らせてみよう",target:"#run",
+   text:"「▶ 走らせる」を押して、さくら駅での追い越しとうみ駅での列車交換が起きるか見てみましょう。",
+   check:()=>run},
+  {title:"8. 完成",target:"#sample",
+   text:"完成形はサンプル欄の「単線サンプル」で見られます。",
+   check:null}],
+ "貨物（重連・ムド・単機）":[
+  {title:"1. 複線を引こう",tool:"line2",
+   text:"貨物サンプルの作り方です。「複線」で横に長く引きましょう。",
+   check:()=>lineCells()>=25},
+  {title:"2. 駅と待避線・ヤード",tool:"stn",target:'[data-k="stn"]',
+   text:"貨物ターミナル・中継・うみ貨物の駅を作り、中継駅に待避線、ターミナルにヤードの側線（行き止まりの線路）を引きましょう。",
+   check:()=>cnt("stn")>=2},
+  {title:"3. 信号はポイントの手前に",tool:"sig",
+   text:"待避線の入口・出口のポイントの手前に信号を置きましょう。",
+   check:()=>cnt("sig")>=2},
+  {title:"4. 重連貨物の始点",tool:"start",target:'[data-k="start"]',
+   enter:()=>{setIn("trainNo","8051レ");setIn("trainDest","うみ貨物");setIn("trainType","貨物");
+    setIn("consist","機関車,機関車,コキx10");setIn("patCount","1")},
+   text:"8051レ重連コキ編成の設定を入れておきました。「列車の始点」を東行き線の左端に置きましょう。編成プリセットでは単機回送・ムド回送・タキ／ホキ／チキ／シキ編成・甲種輸送も選べます。車掌車は甲種輸送のときに付けます。",
+   check:()=>cnt("startPt")>=1},
+  {title:"5. 通過待ち",tool:"stopPos",
+   enter:()=>{setIn("stopMode","wait");setIn("waitFor","201M");setIn("platSel","2")},
+   text:"中継駅の待避線に「通過待ち」の停車位置を置き、「進路設定」で貨物は待避線へ、快速201Mは本線へ進む方向を決めましょう。",
+   check:()=>items.some(it=>it.t==="stop"&&it.mode==="wait")},
+  {title:"6. ムド・単機・甲種輸送",tool:"start",target:'[data-k="start"]',
+   enter:()=>{setIn("trainNo","単8053レ");setIn("trainDest","機関区");setIn("trainType","回送");
+    setIn("consist","機関車,ムド")},
+   text:"ムド回送の設定を入れておきました。始点を置きましょう。同じように単機回送（機関車1両）や、車掌車付きの甲種輸送（機関車,客車x4,車掌車）も作れます。タキ等の文字は向きが逆でも読める向きで表示されます。",
+   check:()=>cnt("startPt")>=2},
+  {title:"7. 走らせてみよう",target:"#run",
+   text:"「▶ 走らせる」を押して、重連貨物が快速に追い越されるか見てみましょう。",
+   check:()=>run},
+  {title:"8. 完成",target:"#sample",
+   text:"完成形はサンプル欄の「貨物サンプル」で見られます。7編成が同時に走ります。",
+   check:null}],
+ "パターンダイヤ":HAISEN_TUT};
+function tutClearHl(){document.querySelectorAll(".tut-hl").forEach(e=>e.classList.remove("tut-hl"))}
+function tutShow(){
+ const card=$("tutCard");card.hidden=false;
+ if(tutWelcome){
+  $("tutStep").textContent="チュートリアル";
+  $("tutTitle").textContent=tutWelcomeTitle;
+  $("tutText").textContent=tutWelcomeText;
+  $("tutBar").style.width="0%";$("tutNext").textContent="はじめる";$("tutEnd").textContent="あとで";
+  tutClearHl();return}
+ const st=tutList[tutI];
+ $("tutStep").textContent="ステップ "+(tutI+1)+" / "+tutList.length;
+ $("tutTitle").textContent=st.title;
+ $("tutText").textContent=st.text+(st.check?" できたら自動で次へ進みます。":"");
+ $("tutBar").style.width=Math.round(tutI/tutList.length*100)+"%";
+ $("tutNext").textContent=tutI===tutList.length-1?"完了":(st.check?"スキップ":"次へ");
+ $("tutEnd").textContent="終了";
+ tutClearHl();
+ if(st.tool)setTool(st.tool);
+ if(st.enter)st.enter();
+ tutBase=lineCells();
+ if(st.target){const el=document.querySelector(st.target);
+  if(el){el.classList.add("tut-hl");el.scrollIntoView({block:"nearest"})}}}
+function tutAdvance(){
+ if(tutWelcome){tutWelcome=false;tutStart(tutList,tutName);return}
+ tutI++;
+ if(tutI>=tutList.length){tutFinish();return}
+ tutShow()}
+function tutStart(list,name){tutList=list||TUT;tutName=name||"チュートリアル";
+ stop();saveR();
+ /* 前回のチュートリアル路線で描いた配線は消さない。空のときだけ再利用し、
+    中身があるときは新しい練習用路線を作る */
+ let ti=routes.findIndex(r=>r.name===tutName&&!(r.items&&r.items.length)&&!r.start);
+ if(ti<0){let nm=tutName,n=2;
+  while(routes.some(r=>r.name===nm))nm="チュートリアル"+(n++);
+  routes.push({id:nid++,name:nm,items:[],start:null,pts:{}});ti=routes.length-1}
+ switchRoute(ti);items=[];start=null;pts={};sel=new Set();commit();
+ sc.scrollLeft=0;sc.scrollTop=0;
+ tutI=0;tutWelcome=false;tutShow();
+ if(tutTimer)clearInterval(tutTimer);
+ tutTimer=setInterval(()=>{
+  if(tutI<0||!tutList||tutI>=tutList.length||document.getElementById("nmWrap"))return;
+  const st=tutList[tutI];
+  if(st&&st.check&&st.check()&&!tutBusy){
+   tutBusy=true;
+   $("tutText").innerHTML='<span class="tutDone">できました。</span>';
+   setTimeout(()=>{tutBusy=false;tutAdvance()},650)}
+ },300)}
+function tutStop(){if(tutTimer){clearInterval(tutTimer);tutTimer=null}
+ tutI=-1;tutWelcome=false;$("tutCard").hidden=true;tutClearHl()}
+function tutFinish(){tutStop();ls("s","haisen-tutorial-done","1");
+ msg.textContent=tutName+"完了。自由に配線を描いてみてください。"}
+$("tutBtn").onclick=()=>{tutList=TUT;tutName="チュートリアル";
+ tutWelcomeTitle="配線略図ゲームへようこそ";
+ tutWelcomeText="実際に線路を引いて列車を走らせながら、基本操作を覚えられます。練習用の路線を新しく作るので、今の配線はそのまま残ります。";
+ tutWelcome=true;tutShow()};
+const haisenTutBtn=document.createElement("button");
+haisenTutBtn.textContent="配線チュートリアル（サンプルの作り方）";
+haisenTutBtn.title="複線・待避線・引き込み線・パターンダイヤの作り方を操作しながら覚える";
+$("tutBtn").after(haisenTutBtn);
+haisenTutBtn.onclick=()=>{
+ const old=document.getElementById("htutDlg");if(old)old.remove();
+ const d=document.createElement("div");d.id="htutDlg";
+ d.style.cssText="position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center";
+ const card=document.createElement("div");
+ card.style.cssText="background:var(--panel);color:var(--fg);border-radius:12px;padding:16px;max-width:min(440px,94vw);width:100%";
+ const h=document.createElement("h3");h.textContent="配線チュートリアル";h.style.margin="0 0 6px";
+ const p=document.createElement("p");
+ p.textContent="作り方を覚えたいサンプルを選んでください。練習用の路線を新しく作るので、今の配線はそのまま残ります。";
+ p.style.cssText="margin:0 0 12px;font-size:13px;line-height:1.6";
+ card.append(h,p);
+ Object.keys(HAISEN_TUTS).forEach(name=>{
+  const b=document.createElement("button");
+  b.textContent=name+"の作り方";
+  b.style.cssText="display:block;width:100%;text-align:left;padding:12px;margin:6px 0;font-size:15px;touch-action:manipulation;cursor:pointer";
+  b.onclick=()=>{d.remove();tutList=HAISEN_TUTS[name];tutName="配線チュートリアル（"+name+"）";
+   tutWelcomeTitle=name+"の作り方";
+   tutWelcomeText="「"+name+"」サンプルの配線を、実際に作りながら覚えられます。練習用の路線を新しく作るので、今の配線はそのまま残ります。";
+   tutWelcome=true;tutShow()};
+  card.appendChild(b)});
+ const close=document.createElement("button");close.textContent="閉じる";
+ close.style.cssText="margin-top:10px;padding:10px 22px";
+ close.onclick=()=>d.remove();card.appendChild(close);
+ d.appendChild(card);d.onclick=e=>{if(e.target===d)d.remove()};
+ document.body.appendChild(d)};
+$("tutNext").onclick=()=>{if(!tutBusy)tutAdvance()};
+$("tutEnd").onclick=()=>{const wasWelcome=tutWelcome;tutStop();
+ if(wasWelcome)ls("s","haisen-tutorial-done","1")};
+
+/* ===== 二本指ピンチでズーム ===== */
+let pinchPtrs=new Map(),pinchDist=0,pinchOn=false;
+function pinchD(){const[a,b]=[...pinchPtrs.values()];return Math.hypot(a.x-b.x,a.y-b.y)}
+cv.addEventListener("pointerdown",e=>{
+ pinchPtrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(pinchPtrs.size===2){pinchOn=true;pinchDist=pinchD();
+  st0=null;dragFrom=null;mv=null;eraseOn=false;panSt=null;draw()}});
+let pinchRaf=0;
+cv.addEventListener("pointermove",e=>{
+ if(!pinchPtrs.has(e.pointerId))return;
+ pinchPtrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(pinchOn&&pinchPtrs.size>=2&&!pinchRaf){
+  pinchRaf=requestAnimationFrame(()=>{pinchRaf=0;
+   if(!pinchOn||pinchPtrs.size<2)return;
+   const d=pinchD();
+   if(pinchDist>0&&d>0){const[a,b]=[...pinchPtrs.values()],r=sc.getBoundingClientRect();
+    setZoom(zoom*d/pinchDist,(a.x+b.x)/2-r.left,(a.y+b.y)/2-r.top)}
+   pinchDist=d})}});
+["pointerup","pointercancel"].forEach(t=>cv.addEventListener(t,e=>{
+ pinchPtrs.delete(e.pointerId);
+ if(pinchPtrs.size<2){pinchOn=false;pinchDist=0}}));
+
+/* ホームの白線：上のみ／下のみ／両方を選べる（w: 1=下側 2=上側） */
+let platSide=ls("g","haisen-plat-side");if(platSide!=="t"&&platSide!=="b"&&platSide!=="tb")platSide="a";
+function platSideUi(){document.querySelectorAll("[data-ps]").forEach(b=>b.classList.toggle("on",b.dataset.ps===platSide))}
+document.querySelectorAll("[data-ps]").forEach(b=>b.onclick=()=>{platSide=b.dataset.ps;ls("s","haisen-plat-side",platSide);platSideUi()});
+platSideUi();
+/* 線路が沿っている側だけ白線（自動） */
+function trackAlong(x1,y1,x2,y2){
+ const dx=Math.sign(x2-x1),dy=Math.sign(y2-y1);
+ if(!dx&&!dy)return false;
+ const c=dy*x1-dx*y1,den=dx*dx+dy*dy;
+ const s1=(x1*dx+y1*dy)/den,s2=(x2*dx+y2*dy)/den;
+ return items.some(it=>{
+  if(it.t!=="line")return false;
+  const ex=Math.sign(it.x2-it.x1),ey=Math.sign(it.y2-it.y1);
+  if(!((ex===dx&&ey===dy)||(ex===-dx&&ey===-dy)))return false;
+  if(dy*it.x1-dx*it.y1!==c)return false;
+  const t1=(it.x1*dx+it.y1*dy)/den,t2=(it.x2*dx+it.y2*dy)/den;
+  return Math.min(Math.max(s1,s2),Math.max(t1,t2))>Math.max(Math.min(s1,s2),Math.min(t1,t2))})}
+function autoItemW(it){
+ const dx=Math.sign(it.x2-it.x1),dy=Math.sign(it.y2-it.y1);
+ return (trackAlong(it.x1,it.y1,it.x2,it.y2)?1:0)|
+        (trackAlong(it.x1+dy,it.y1-dx,it.x2+dy,it.y2-dx)?2:0)}
+function autoBlockW(b){
+ const L=Math.hypot(b.dx,b.dy)||1,nx=-b.dy/L,ny=b.dx/L;
+ const proj=it=>((it.x1+it.x2)/2-b.cx)*nx+((it.y1+it.y2)/2-b.cy)*ny;
+ const ps=b.items.map(proj),mx=Math.max(...ps),mn=Math.min(...ps);
+ let w=0;
+ b.items.forEach((it,i)=>{
+  const dx=Math.sign(it.x2-it.x1),dy=Math.sign(it.y2-it.y1);
+  if(ps[i]===mx&&trackAlong(it.x1,it.y1,it.x2,it.y2))w|=1;
+  if(ps[i]===mn&&trackAlong(it.x1+dy,it.y1-dx,it.x2+dy,it.y2-dx))w|=2});
+ return w}
+function platWFor(dx,dy){if(platSide==="a")return "a";if(platSide==="tb")return 3;
+ const top=(dx>0||dy<0)?2:1;return platSide==="t"?top:3-top}
+/* ホームは駅の枠の中に収める */
+function stationOverlap(x1,y1,x2,y2,allowLine){
+ let best=null,ba=0;
+ items.forEach(it=>{
+  if(it.t!=="stn")return;
+  const ow=Math.min(x2,it.x2)-Math.max(x1,it.x1),
+        oh=Math.min(y2,it.y2)-Math.max(y1,it.y1);
+  if(ow<0||oh<0||(!allowLine&&(ow===0||oh===0)))return;
+  const a=(ow+1)*(oh+1);
+  if(a>ba){ba=a;best=it}});
+ return best}
+function clipSegToRect(a,b,r){
+ let t0=0,t1=1;const dx=b.x-a.x,dy=b.y-a.y;
+ const clip=(p,q)=>{
+  if(p===0)return q>=0;
+  const t=q/p;
+  if(p<0){if(t>t1)return false;if(t>t0)t0=t}
+  else{if(t<t0)return false;if(t<t1)t1=t}
+  return true};
+ if(!clip(-dx,a.x-r.x1)||!clip(dx,r.x2-a.x)||!clip(-dy,a.y-r.y1)||!clip(dy,r.y2-a.y))return null;
+ return[{x:Math.round(a.x+dx*t0),y:Math.round(a.y+dy*t0)},
+        {x:Math.round(a.x+dx*t1),y:Math.round(a.y+dy*t1)}]}
+function fitPlatSeg(a,b){
+ const r=stationOverlap(Math.min(a.x,b.x),Math.min(a.y,b.y),
+                        Math.max(a.x,b.x),Math.max(a.y,b.y),true);
+ if(!r)return[a,b];
+ const c=clipSegToRect(a,b,r);
+ if(!c)return null;
+ const dx=Math.sign(c[1].x-c[0].x),dy=Math.sign(c[1].y-c[0].y);
+ /* ブロックが枠の外に出る向きなら反転して枠内側に */
+ if((dy===0&&dx>0&&c[0].y<=r.y1)||(dy===0&&dx<0&&c[0].y>=r.y2)||
+    (dx===0&&dy<0&&c[0].x<=r.x1)||(dx===0&&dy>0&&c[0].x>=r.x2))c.reverse();
+ return c}
+function trimPlatToStations(){
+ let changed=false;
+ items=items.filter(it=>{
+  if(it.t!=="plat")return true;
+  const r=stationOverlap(Math.min(it.x1,it.x2),Math.min(it.y1,it.y2),
+                         Math.max(it.x1,it.x2),Math.max(it.y1,it.y2),true);
+  if(!r)return true;
+  const c=fitPlatSeg({x:it.x1,y:it.y1},{x:it.x2,y:it.y2});
+  if(!c||Math.max(Math.abs(c[1].x-c[0].x),Math.abs(c[1].y-c[0].y))<1){changed=true;return false}
+  if(c[0].x!==it.x1||c[0].y!==it.y1||c[1].x!==it.x2||c[1].y!==it.y2){
+   it.x1=c[0].x;it.y1=c[0].y;it.x2=c[1].x;it.y2=c[1].y;changed=true}
+  return true});
+ if(changed)commit()}
+function commitStn(p){commitStn0(p);trimPlatToStations()}
+/* ホーム：範囲で配置（まっすぐ引いたときは線路沿い） */
+function commitPlat(p){
+ const dx=p.x-st0.x,dy=p.y-st0.y;
+ if(dx&&dy){push();
+  let x1=Math.min(st0.x,p.x),x2=Math.max(st0.x,p.x),
+      y1=Math.min(st0.y,p.y),y2=Math.max(st0.y,p.y);
+  const r=stationOverlap(x1,y1,x2,y2);
+  if(r){x1=Math.max(x1,r.x1);x2=Math.min(x2,r.x2);
+        y1=Math.max(y1,r.y1);y2=Math.min(y2,r.y2)}
+  if(x2>x1&&y2>y1)
+   for(let y=y1+1;y<=y2;y++)items.push({t:"plat",x1,y1:y,x2,y2:y,w:platWFor(1,0)});
+  st0=null;dragFrom=null;commit()}
+ else{const fit=fitPlatSeg(st0,dir(st0,p));
+  if(fit){st0=fit[0];commitSeg(fit[1])}
+  else{st0=null;dragFrom=null;commit()}}}
+/* ホーム：連なるマスは一つのブロックとして描く */
+function platBlocks(){
+ const groups=new Map(),all=[];
+ items.filter(it=>it.t==="plat").forEach(it=>{
+  const dx=Math.sign(it.x2-it.x1),dy=Math.sign(it.y2-it.y1);
+  if(!dx&&!dy)return;
+  const key=dx+","+dy+","+(dy*it.x1-dx*it.y1);
+  const s1=(it.x1*dx+it.y1*dy)/(dx*dx+dy*dy),s2=(it.x2*dx+it.y2*dy)/(dx*dx+dy*dy);
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push({dx,dy,x1:it.x1,y1:it.y1,x2:it.x2,y2:it.y2,s1,s2,items:[it]})});
+ groups.forEach(list=>{
+  list.sort((a,b)=>a.s1-b.s1);
+  list.forEach(b=>{
+   const last=all[all.length-1];
+   if(last&&last.dx===b.dx&&last.dy===b.dy&&
+      (last.dy*last.x1-last.dx*last.y1)===(b.dy*b.x1-b.dx*b.y1)&&b.s1<=last.s2+1e-9){
+    if(b.s2>last.s2){last.s2=b.s2;last.x2=b.x2;last.y2=b.y2}
+    last.items.push(...b.items)}
+   else all.push({...b})})});
+ const finals=[],g2=new Map();
+ all.forEach(b=>{
+  if(b.dx&&b.dy){finals.push({...b,rows:1});return}
+  const key=b.dx+","+b.dy+","+b.s1+","+b.s2;
+  if(!g2.has(key))g2.set(key,[]);
+  g2.get(key).push(b)});
+ g2.forEach(list=>{
+  list.sort((a,b)=>(a.dy*a.x1-a.dx*a.y1)-(b.dy*b.x1-b.dx*b.y1));
+  list.forEach(b=>{
+   const c=b.dy*b.x1-b.dx*b.y1,last=finals[finals.length-1];
+   if(last&&last.dx===b.dx&&last.dy===b.dy&&last.s1===b.s1&&last.s2===b.s2&&
+      Math.abs(c-last.cLast)===1){
+    last.rows++;last.cLast=c;last.items.push(...b.items);
+    last.mx+=(b.x1+b.x2)/2;last.my+=(b.y1+b.y2)/2}
+   else finals.push({...b,rows:1,cLast:c,mx:(b.x1+b.x2)/2,my:(b.y1+b.y2)/2,items:[...b.items]})})});
+ finals.forEach(b=>{
+  const L=Math.hypot(b.dx,b.dy)||1;
+  b.lenCells=Math.hypot(b.x2-b.x1,b.y2-b.y1);
+  b.cx=(b.mx!==undefined?b.mx/b.rows:(b.x1+b.x2)/2)+b.dy/L*.5;
+  b.cy=(b.my!==undefined?b.my/b.rows:(b.y1+b.y2)/2)-b.dx/L*.5;
+  b.wAuto=(b.items[0].w===undefined||b.items[0].w==="a");b.w=b.wAuto?autoBlockW(b):b.items[0].w});
+ return finals}
+/* 柵：ホームの端に引くと白線の位置に設置され、その側は乗れない */
+function fenceAlong(x1,y1,x2,y2){
+ const dx=Math.sign(x2-x1),dy=Math.sign(y2-y1);
+ if(!dx&&!dy)return false;
+ const c=dy*x1-dx*y1,den=dx*dx+dy*dy;
+ const s1=(x1*dx+y1*dy)/den,s2=(x2*dx+y2*dy)/den;
+ return items.some(it=>{
+  if(it.t!=="fence")return false;
+  const ex=Math.sign(it.x2-it.x1),ey=Math.sign(it.y2-it.y1);
+  if(!((ex===dx&&ey===dy)||(ex===-dx&&ey===-dy)))return false;
+  if(dy*it.x1-dx*it.y1!==c)return false;
+  const t1=(it.x1*dx+it.y1*dy)/den,t2=(it.x2*dx+it.y2*dy)/den;
+  return Math.min(Math.max(s1,s2),Math.max(t1,t2))>Math.max(Math.min(s1,s2),Math.min(t1,t2))})}
+function fenceOffsets(it){
+ for(const b of platBlocks()){
+  if(b.dx&&b.dy)continue;
+  const horiz=b.dy===0;
+  const rx1=horiz?b.cx-b.lenCells/2:b.cx-b.rows/2, rx2=horiz?b.cx+b.lenCells/2:b.cx+b.rows/2;
+  const ry1=horiz?b.cy-b.rows/2:b.cy-b.lenCells/2, ry2=horiz?b.cy+b.rows/2:b.cy+b.lenCells/2;
+  if(it.y1===it.y2&&it.y1>=ry1&&it.y1<=ry2&&
+     Math.min(Math.max(it.x1,it.x2),rx2)>Math.max(Math.min(it.x1,it.x2),rx1)){
+   if(it.y1===ry1)return[[0,5]];
+   if(it.y1===ry2)return[[0,-5]];
+   return[[0,-9],[0,9]]}
+  if(it.x1===it.x2&&it.x1>=rx1&&it.x1<=rx2&&
+     Math.min(Math.max(it.y1,it.y2),ry2)>Math.max(Math.min(it.y1,it.y2),ry1)){
+   if(it.x1===rx1)return[[5,0]];
+   if(it.x1===rx2)return[[-5,0]];
+   return[[-9,0],[9,0]]}}
+ return[[0,0]]}
+function drawFence(it){
+ const dx=Math.sign(it.x2-it.x1),dy=Math.sign(it.y2-it.y1),
+       n=Math.abs(it.x2-it.x1)+Math.abs(it.y2-it.y1);
+ fenceOffsets(it).forEach(([ox,oy])=>{
+  el("line",{x1:it.x1*G+ox,y1:it.y1*G+oy,x2:it.x2*G+ox,y2:it.y2*G+oy,stroke:"#c0392b","stroke-width":3,"stroke-dasharray":"7 3"});
+  for(let i=0;i<=n;i++){const px=(it.x1+dx*i)*G+ox,py=(it.y1+dy*i)*G+oy;
+   el("line",{x1:px+dy*7,y1:py-dx*7,x2:px-dy*7,y2:py+dx*7,stroke:"#c0392b","stroke-width":3})}})}
+function drawPlatBlocks(){
+ const rects=[];
+ platBlocks().forEach(b=>{
+  if(b.dx&&b.dy){ /* 斜めホームは今まで通り */
+   const ang=Math.atan2(b.dy,b.dx)*180/Math.PI,len=b.lenCells*G,hgt=b.rows*G-4;
+   const tr="translate("+b.cx*G+","+b.cy*G+") rotate("+ang+")";
+   el("rect",{x:-len/2+2,y:-hgt/2,width:len-4,height:hgt,rx:4,fill:"var(--plat)","fill-opacity":.85,stroke:"var(--ac)","stroke-width":1.5,transform:tr});
+   if(b.w&1)el("line",{x1:-len/2+3,y1:hgt/2-3,x2:len/2-3,y2:hgt/2-3,stroke:"#fff","stroke-width":3,"stroke-linecap":"round",transform:tr});
+   if(b.w&2)el("line",{x1:-len/2+3,y1:-hgt/2+3,x2:len/2-3,y2:-hgt/2+3,stroke:"#fff","stroke-width":3,"stroke-linecap":"round",transform:tr});
+   return}
+  /* 軸平行ホーム：線路が入った分だけ切る（切り欠きホーム対応） */
+  const horiz=b.dy===0;
+  const rx1=horiz?b.cx-b.lenCells/2:b.cx-b.rows/2, rx2=horiz?b.cx+b.lenCells/2:b.cx+b.rows/2;
+  const ry1=horiz?b.cy-b.rows/2:b.cy-b.lenCells/2, ry2=horiz?b.cy+b.rows/2:b.cy+b.lenCells/2;
+  rects.push({rx1,rx2,ry1,ry2});
+  const xsS=new Set([rx1,rx2]),ysS=new Set([ry1,ry2]);
+  items.forEach(it=>{
+   if(it.t!=="line")return;
+   if(it.x1===it.x2&&it.x1>=rx1&&it.x1<=rx2&&
+      Math.min(Math.max(it.y1,it.y2),ry2)>Math.max(Math.min(it.y1,it.y2),ry1)){
+    xsS.add(it.x1);
+    ysS.add(Math.max(ry1,Math.min(it.y1,it.y2)));ysS.add(Math.min(ry2,Math.max(it.y1,it.y2)))}
+   if(it.y1===it.y2&&it.y1>=ry1&&it.y1<=ry2&&
+      Math.min(Math.max(it.x1,it.x2),rx2)>Math.max(Math.min(it.x1,it.x2),rx1)){
+    ysS.add(it.y1);
+    xsS.add(Math.max(rx1,Math.min(it.x1,it.x2)));xsS.add(Math.min(rx2,Math.max(it.x1,it.x2)))}});
+  const xs=[...xsS].sort((a,c)=>a-c),ys=[...ysS].sort((a,c)=>a-c);
+  const nearDir=[-b.dy,b.dx];
+  const edgeW=(dirx,diry,isCut)=>{
+   if(isCut)return b.wAuto;
+   const bit=(dirx===nearDir[0]&&diry===nearDir[1])?1:2;
+   return !!(b.w&bit)};
+  for(let i=0;i<xs.length-1;i++)for(let j=0;j<ys.length-1;j++){
+   const x1=xs[i],x2=xs[i+1],y1=ys[j],y2=ys[j+1];
+   const tT=trackAlong(x1,y1,x2,y1),tB=trackAlong(x1,y2,x2,y2),
+         tL=trackAlong(x1,y1,x1,y2),tR=trackAlong(x2,y1,x2,y2);
+   const inL=x1===rx1?2:(tL?6:0),inR=x2===rx2?2:(tR?6:0),
+         inT=y1===ry1?2:(tT?6:0),inB=y2===ry2?2:(tB?6:0);
+   const px=x1*G+inL,py=y1*G+inT,pw=(x2-x1)*G-inL-inR,ph=(y2-y1)*G-inT-inB;
+   if(pw<=0||ph<=0)continue;
+   el("rect",{x:px,y:py,width:pw,height:ph,rx:3,fill:"var(--plat)","fill-opacity":.85});
+   const outline=(x1p,y1p,x2p,y2p)=>el("line",{x1:x1p,y1:y1p,x2:x2p,y2:y2p,stroke:"var(--ac)","stroke-width":1.5});
+   if(y1===ry1||tT)outline(px,py,px+pw,py);
+   if(y2===ry2||tB)outline(px,py+ph,px+pw,py+ph);
+   if(x1===rx1||tL)outline(px,py,px,py+ph);
+   if(x2===rx2||tR)outline(px+pw,py,px+pw,py+ph);
+   const white=(x1p,y1p,x2p,y2p)=>el("line",{x1:x1p,y1:y1p,x2:x2p,y2:y2p,stroke:"#fff","stroke-width":3,"stroke-linecap":"round"});
+   if(horiz){
+    if(edgeW(0,-1,y1>ry1&&tT)&&(y1===ry1||tT)&&(!b.wAuto||tT)&&!fenceAlong(x1,y1,x2,y1))white(px+1,py+3,px+pw-1,py+3);
+    if(edgeW(0,1,y2<ry2&&tB)&&(y2===ry2||tB)&&(!b.wAuto||tB)&&!fenceAlong(x1,y2,x2,y2))white(px+1,py+ph-3,px+pw-1,py+ph-3)}
+   else{
+    if(edgeW(-1,0,x1>rx1&&tL)&&(x1===rx1||tL)&&(!b.wAuto||tL)&&!fenceAlong(x1,y1,x1,y2))white(px+3,py+1,px+3,py+ph-1);
+    if(edgeW(1,0,x2<rx2&&tR)&&(x2===rx2||tR)&&(!b.wAuto||tR)&&!fenceAlong(x2,y1,x2,y2))white(px+pw-3,py+1,px+pw-3,py+ph-1)}}});
+ /* 行き止まりの奥は上と下（左右）のホームを繋げる */
+ const subtract=(lo,hi,cuts)=>{
+  let segs=[[lo,hi]];
+  cuts.forEach(([f1,f2])=>{
+   const next=[];
+   segs.forEach(([a,c])=>{
+    if(f2<=a||f1>=c){next.push([a,c]);return}
+    if(f1>a)next.push([a,f1]);
+    if(f2<c)next.push([f2,c])});
+   segs=next});
+  return segs.filter(([a,c])=>c>a)};
+ for(let i=0;i<rects.length;i++)for(let j=i+1;j<rects.length;j++){
+  const a=rects[i],c=rects[j];
+  if(a.ry2===c.ry1||c.ry2===a.ry1){
+   const y=a.ry2===c.ry1?a.ry2:c.ry2;
+   const lo=Math.max(a.rx1,c.rx1),hi=Math.min(a.rx2,c.rx2);
+   if(hi>lo){
+    const cuts=items.filter(it=>it.t==="line"&&it.y1===it.y2&&it.y1===y)
+      .map(it=>[Math.min(it.x1,it.x2),Math.max(it.x1,it.x2)]);
+    subtract(lo,hi,cuts).forEach(([x1,x2])=>
+     el("rect",{x:x1*G,y:y*G-3,width:(x2-x1)*G,height:6,fill:"var(--plat)","fill-opacity":.85}))}}
+  if(a.rx2===c.rx1||c.rx2===a.rx1){
+   const x=a.rx2===c.rx1?a.rx2:c.rx2;
+   const lo=Math.max(a.ry1,c.ry1),hi=Math.min(a.ry2,c.ry2);
+   if(hi>lo){
+    const cuts=items.filter(it=>it.t==="line"&&it.x1===it.x2&&it.x1===x)
+      .map(it=>[Math.min(it.y1,it.y2),Math.max(it.y1,it.y2)]);
+    subtract(lo,hi,cuts).forEach(([y1,y2])=>
+     el("rect",{x:x*G-3,y:y1*G,width:6,height:(y2-y1)*G,fill:"var(--plat)","fill-opacity":.85}))}}}}
+/* 乗れる判定：線路で切られていなければ一つのホームとして数える */
+function buildPlatJudgement(){
+ platAt=new Map();
+ const cells=[]; /* {x1,y1,x2,y2,b} 軸平行ブロックを線路で割った小片 */
+ const diag=[];
+ platBlocks().forEach(b=>{
+  if(b.dx&&b.dy){diag.push(b);return}
+  const horiz=b.dy===0;
+  const rx1=horiz?b.cx-b.lenCells/2:b.cx-b.rows/2, rx2=horiz?b.cx+b.lenCells/2:b.cx+b.rows/2;
+  const ry1=horiz?b.cy-b.rows/2:b.cy-b.lenCells/2, ry2=horiz?b.cy+b.rows/2:b.cy+b.lenCells/2;
+  const xsS=new Set([rx1,rx2]),ysS=new Set([ry1,ry2]);
+  items.forEach(it=>{
+   if(it.t!=="line")return;
+   if(it.x1===it.x2&&it.x1>rx1&&it.x1<rx2&&
+      Math.min(Math.max(it.y1,it.y2),ry2)>Math.max(Math.min(it.y1,it.y2),ry1)){
+    xsS.add(it.x1);
+    ysS.add(Math.max(ry1,Math.min(it.y1,it.y2)));ysS.add(Math.min(ry2,Math.max(it.y1,it.y2)))}
+   if(it.y1===it.y2&&it.y1>ry1&&it.y1<ry2&&
+      Math.min(Math.max(it.x1,it.x2),rx2)>Math.max(Math.min(it.x1,it.x2),rx1)){
+    ysS.add(it.y1);
+    xsS.add(Math.max(rx1,Math.min(it.x1,it.x2)));xsS.add(Math.min(rx2,Math.max(it.x1,it.x2)))}});
+  const xs=[...xsS].sort((a,c)=>a-c),ys=[...ysS].sort((a,c)=>a-c);
+  for(let i=0;i<xs.length-1;i++)for(let j=0;j<ys.length-1;j++)
+   cells.push({x1:xs[i],y1:ys[j],x2:xs[i+1],y2:ys[j+1],b,rx1,rx2,ry1,ry2,horiz})});
+ /* 小片同士：辺を共有し、その辺に線路がなければ同じホーム */
+ const comp=cells.map((_,i)=>i);
+ const find=i=>comp[i]===i?i:(comp[i]=find(comp[i]));
+ const union=(i,j)=>{comp[find(i)]=find(j)};
+ /* 頭端式：線路がホームの範囲内で終わっていれば、長さが違っても同じホーム */
+ const terminalAlong=(x1,y1,x2,y2,lo,hi)=>{
+  const horiz=y1===y2;
+  return items.some(it=>{
+   if(it.t!=="line")return false;
+   if(horiz?!(it.y1===it.y2&&it.y1===y1):!(it.x1===it.x2&&it.x1===x1))return false;
+   const t1=horiz?it.x1:it.y1,t2=horiz?it.x2:it.y2;
+   const overlap=Math.min(Math.max(t1,t2),horiz?x2:y2)>Math.max(Math.min(t1,t2),horiz?x1:y1);
+   return overlap&&((t1>lo&&t1<hi)||(t2>lo&&t2<hi))})};
+ for(let i=0;i<cells.length;i++)for(let j=i+1;j<cells.length;j++){
+  const a=cells[i],c=cells[j];
+  if(a.x2===c.x1||c.x2===a.x1){
+   const x=a.x2===c.x1?a.x2:c.x2,y1=Math.max(a.y1,c.y1),y2=Math.min(a.y2,c.y2);
+   if(y2>y1&&(!trackAlong(x,y1,x,y2)||
+      terminalAlong(x,y1,x,y2,Math.min(a.ry1,c.ry1),Math.max(a.ry2,c.ry2))))union(i,j)}
+  if(a.y2===c.y1||c.y2===a.y1){
+   const y=a.y2===c.y1?a.y2:c.y2,x1=Math.max(a.x1,c.x1),x2=Math.min(a.x2,c.x2);
+   if(x2>x1&&(!trackAlong(x1,y,x2,y)||
+      terminalAlong(x1,y,x2,y,Math.min(a.rx1,c.rx1),Math.max(a.rx2,c.rx2))))union(i,j)}}
+ const addNodes=(x1,y1,x2,y2,id)=>{
+  /* 柵のある区間を除いて判定ノードを置く */
+  const horiz=y1===y2,lo=horiz?Math.min(x1,x2):Math.min(y1,y2),hi=horiz?Math.max(x1,x2):Math.max(y1,y2);
+  let segs=[[lo,hi]];
+  items.forEach(it=>{
+   if(it.t!=="fence")return;
+   if(horiz?!(it.y1===it.y2&&it.y1===y1):!(it.x1===it.x2&&it.x1===x1))return;
+   const f1=horiz?Math.min(it.x1,it.x2):Math.min(it.y1,it.y2),
+         f2=horiz?Math.max(it.x1,it.x2):Math.max(it.y1,it.y2);
+   const next=[];
+   segs.forEach(([a,c])=>{
+    if(f2<=a||f1>=c){next.push([a,c]);return}
+    if(f1>a)next.push([a,f1]);
+    if(f2<c)next.push([f2,c])});
+   segs=next});
+  segs.forEach(([a,c])=>{
+   for(let t=a;t<=c;t++){
+    const k=horiz?K(t,y1):K(x1,t);
+    if(!platAt.has(k))platAt.set(k,new Set());
+    platAt.get(k).add(id)}})};
+ cells.forEach((cell,i)=>{
+  const b=cell.b,id=find(i),nearDir=[-b.dy,b.dx];
+  const outerBit=(dirx,diry)=>(dirx===nearDir[0]&&diry===nearDir[1])?1:2;
+  const edge=(x1,y1,x2,y2,dirx,diry,isOuter)=>{
+   const onTrack=trackAlong(x1,y1,x2,y2);
+   if(isOuter){if(!(b.w&outerBit(dirx,diry)))return;
+    if(b.wAuto&&!onTrack)return}
+   else if(!(b.wAuto&&onTrack))return;
+   addNodes(x1,y1,x2,y2,id)};
+  if(cell.horiz){
+   edge(cell.x1,cell.y1,cell.x2,cell.y1,0,-1,cell.y1===cell.ry1);
+   edge(cell.x1,cell.y2,cell.x2,cell.y2,0,1,cell.y2===cell.ry2);
+   if(cell.x1>cell.rx1)edge(cell.x1,cell.y1,cell.x1,cell.y2,-1,0,false);
+   if(cell.x2<cell.rx2)edge(cell.x2,cell.y1,cell.x2,cell.y2,1,0,false)}
+  else{
+   edge(cell.x1,cell.y1,cell.x1,cell.y2,-1,0,cell.x1===cell.rx1);
+   edge(cell.x2,cell.y1,cell.x2,cell.y2,1,0,cell.x2===cell.rx2);
+   if(cell.y1>cell.ry1)edge(cell.x1,cell.y1,cell.x2,cell.y1,0,-1,false);
+   if(cell.y2<cell.ry2)edge(cell.x1,cell.y2,cell.x2,cell.y2,0,1,false)}});
+ diag.forEach((b,di)=>{
+  const it=b.items[0],id="d"+di;
+  if(b.w&1)addNodes(it.x1,it.y1,it.x2,it.y2,id);
+  if(b.w&2)addNodes(it.x1+b.dy,it.y1-b.dx,it.x2+b.dy,it.y2-b.dx,id)});
+ nPlat=new Set(cells.map((_,i)=>find(i))).size+diag.length}
+/* 置いたホームをクリックすると、近い側の白線を付け外しできる */
+let platDown=null;
+cv.addEventListener("pointerdown",e=>{platDown={x:e.clientX,y:e.clientY}});
+cv.addEventListener("pointerup",e=>{
+ if(tool!=="plat"||!platDown)return;
+ const moved=Math.hypot(e.clientX-platDown.x,e.clientY-platDown.y);platDown=null;
+ if(moved>6)return;
+ const q=rawSnap(e);
+ for(const b of platBlocks()){
+  const L=Math.hypot(b.dx,b.dy)||1,ux=b.dx/L,uy=b.dy/L;
+  const rx=q.x-b.cx,ry=q.y-b.cy,lx=rx*ux+ry*uy,ly=-rx*uy+ry*ux;
+  if(Math.abs(lx)<=b.lenCells/2+.1&&Math.abs(ly)<=b.rows/2+.1){
+   push();const nw=b.w^(ly>=0?1:2);
+   b.items.forEach(it=>it.w=nw);
+   st0=null;dragFrom=null;commit();
+   msg.textContent="ホームの白線："+(nw===3?"両方":nw===2?"上のみ":nw===1?"下のみ":"なし");
+   return}}});
+/* 駅名入力：中央に大きく表示し、既存の駅をタップで変更もできる */
+function askName(cb,init,label){
+ const old=document.getElementById("nmWrap");if(old)old.remove();
+ const wrap=document.createElement("div");wrap.id="nmWrap";
+ wrap.style.cssText="position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35)";
+ const card=document.createElement("div");
+ card.style.cssText="background:var(--panel);color:var(--fg);border:1px solid var(--bd);border-radius:12px;padding:16px;width:min(320px,86vw);box-shadow:0 8px 30px rgba(0,0,0,.3)";
+ const title=document.createElement("div");
+ title.textContent=label||"駅名を入力";
+ title.style.cssText="font-weight:700;margin-bottom:10px";
+ const i=document.createElement("input");i.id="nm";i.type="text";
+ i.value=init||"";i.placeholder=(label||"駅名を入力").replace("を入力","");
+ i.style.cssText="width:100%;box-sizing:border-box;font-size:16px;padding:10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--fg)";
+ const row=document.createElement("div");
+ row.style.cssText="display:flex;gap:8px;margin-top:12px";
+ const ok=document.createElement("button");ok.textContent="OK";
+ ok.style.cssText="flex:1;padding:12px;border:0;border-radius:8px;background:var(--ac);color:#fff;font-size:15px;cursor:pointer";
+ const cancel=document.createElement("button");cancel.textContent="キャンセル";
+ cancel.style.cssText="flex:1;padding:12px;border:1px solid var(--bd);border-radius:8px;background:var(--panel);color:var(--fg);font-size:15px;cursor:pointer";
+ let done=false;
+ const end=v=>{if(done)return;done=true;wrap.remove();if(v!==null)cb(v.trim())};
+ ok.onclick=()=>end(i.value);
+ cancel.onclick=()=>end(null);
+ wrap.onclick=e=>{if(e.target===wrap)end(null)};
+ i.onkeydown=ev=>{ev.stopPropagation();
+  if(ev.key==="Enter"&&!ev.isComposing)end(i.value);
+  else if(ev.key==="Escape")end(null)};
+ row.append(ok,cancel);card.append(title,i,row);wrap.appendChild(card);
+ document.body.appendChild(wrap);
+ setTimeout(()=>{i.focus();i.select()},0)}
+let stnDown=null;
+cv.addEventListener("pointerdown",e=>{stnDown={x:e.clientX,y:e.clientY}});
+cv.addEventListener("pointerup",e=>{
+ if(tool!=="stn"||!stnDown)return;
+ const moved=Math.hypot(e.clientX-stnDown.x,e.clientY-stnDown.y);stnDown=null;
+ if(moved>6)return;
+ const q=rawSnap(e);
+ const it=[...items].reverse().find(x=>x.t==="stn"&&q.x>=x.x1&&q.x<=x.x2&&q.y>=x.y1&&q.y<=x.y2);
+ if(!it)return;
+ st0=null;dragFrom=null;draw();
+ askName(v=>{push();it.s=v;commit()},it.s||"","駅名を入力")});
+/* ホームの番線表示：駅ごとに自動で1番線から。ダブルクリックで手動変更もできる */
+let showBansen=ls("g","haisen-bansen")!=="0";
+const bansenBtn=document.createElement("button");
+bansenBtn.id="bansenBtn";
+const bansenUi=()=>{bansenBtn.textContent="番線表示："+(showBansen?"ON":"OFF");
+ bansenBtn.classList.toggle("on",showBansen)};
+bansenBtn.onclick=()=>{showBansen=!showBansen;ls("s","haisen-bansen",showBansen?"1":"0");bansenUi();draw()};
+const pselEl=document.querySelector(".psel");
+if(pselEl)pselEl.after(bansenBtn);
+bansenUi();
+function drawBansen(){
+ if(!showBansen)return;
+ const placed=[];
+ const blocks=platBlocks();
+ const stns=items.filter(it=>it.t==="stn");
+ const groups=new Map();
+ blocks.forEach(b=>{
+  const si=stns.findIndex(st=>b.cx>=st.x1-.5&&b.cx<=st.x2+.5&&b.cy>=st.y1-.5&&b.cy<=st.y2+.5);
+  if(!groups.has(si))groups.set(si,[]);
+  groups.get(si).push(b)});
+ groups.forEach(list=>{
+  list.sort((a,c)=>{
+   const av=a.dx===0,cv=c.dx===0;
+   if(av&&cv)return a.cx-c.cx||a.cy-c.cy;
+   return a.cy-c.cy||a.cx-c.cx});
+  let num=0;
+  list.forEach(b=>{
+   const manual=b.items.map(it=>it.n).find(n=>n);
+   /* 白線のある面ごとに番号を付ける（島式は両面それぞれ） */
+   const L=Math.hypot(b.dx,b.dy)||1,ux=b.dx/L,uy=b.dy/L;
+   const near={fx:-uy,fy:ux,bit:1},far={fx:uy,fy:-ux,bit:2};
+   let faces=[near,far].filter(f=>b.w&f.bit);
+   if(!faces.length)faces=[near];
+   faces.sort((a,c)=>a.fy-c.fy||a.fx-c.fx);
+   /* 手動入力：「1/2」で両面、「1,2/3,4」で縦列＋両面 */
+   const groups=manual?String(manual).split("/").map(g=>
+     g.split(/[,、・\s]+/).map(v=>v.replace(/[^0-9A-Za-z]/g,"")).filter(Boolean)):[];
+   faces.forEach((f,fi)=>{
+    let labels=groups[fi];
+    if(labels&&labels.length){
+     const nums=labels.map(v=>parseInt(v)).filter(v=>!isNaN(v));
+     num=nums.length?Math.max(num,...nums):num+labels.length;
+    }else labels=[String(++num)];
+    labels.forEach((label,i)=>{
+     const off=(i+.5)/labels.length-.5;
+     const perp=Math.max(0,b.rows*G/2-11);
+     const cxp=(b.cx+ux*b.lenCells*off)*G+f.fx*perp;
+     const cyp=(b.cy+uy*b.lenCells*off)*G+f.fy*perp;
+     const tw=[...label].reduce((a,c)=>a+(c.codePointAt(0)>255?13:7.5),0)+12;
+     /* 番号同士が被らないよう、ホームの長さ方向にずらす */
+     let pxp=cxp,pyp=cyp;
+     for(let guard=0;guard<60;guard++){
+      const hit=placed.find(r=>Math.abs(pxp-r.x)<(tw+r.w)/2+2&&Math.abs(pyp-r.y)<20);
+      if(!hit)break;
+      const dir=((pxp-hit.x)*ux+(pyp-hit.y)*uy)>=0?1:-1;
+      pxp+=ux*8*dir;pyp+=uy*8*dir}
+     placed.push({x:pxp,y:pyp,w:tw});
+     el("rect",{x:pxp-tw/2,y:pyp-9,width:tw,height:18,rx:9,fill:"var(--panel)","fill-opacity":.95,stroke:"var(--ac)","stroke-width":1.5});
+     const t=el("text",{x:pxp,y:pyp+4,"font-size":12,"font-weight":700,"text-anchor":"middle",fill:"var(--fg)"});
+     t.textContent=label})})})})}
+const drawBase=draw;
+draw=function(){drawBase();drawBansen()};
+draw();
+function openBansen(e){
+ const q=rawSnap(e);
+ const b=platBlocks().find(b=>{
+  const horiz=b.dy===0;
+  const rx1=horiz?b.cx-b.lenCells/2:b.cx-b.rows/2,rx2=horiz?b.cx+b.lenCells/2:b.cx+b.rows/2;
+  const ry1=horiz?b.cy-b.rows/2:b.cy-b.lenCells/2,ry2=horiz?b.cy+b.rows/2:b.cy+b.lenCells/2;
+  return q.x>=rx1&&q.x<=rx2&&q.y>=ry1&&q.y<=ry2});
+ if(!b)return;
+ const cur=b.items.map(it=>it.n).find(n=>n)||"";
+ askName(v=>{push();b.items.forEach(it=>{if(v)it.n=v;else delete it.n});commit()},cur,"番線を入力（例：1/2 で両面・1,2 で縦列・空で自動）")}
+cv.addEventListener("dblclick",openBansen);
+let bansenDown=null;
+cv.addEventListener("pointerdown",e=>{if(tool==="bansen")bansenDown={x:e.clientX,y:e.clientY}});
+cv.addEventListener("pointerup",e=>{
+ if(tool!=="bansen"||!bansenDown)return;
+ const moved=Math.hypot(e.clientX-bansenDown.x,e.clientY-bansenDown.y);bansenDown=null;
+ if(moved<=8)openBansen(e)});
+/* スマホ：ホームを長押しで番線入力 */
+let bansenTimer=null,bansenPos=null;
+cv.addEventListener("pointerdown",e=>{
+ if(e.pointerType!=="touch")return;
+ if(tool!=="pan"&&tool!=="sel")return;
+ bansenPos={x:e.clientX,y:e.clientY};
+ clearTimeout(bansenTimer);
+ bansenTimer=setTimeout(()=>{if(bansenPos)openBansen(e)},800)});
+cv.addEventListener("pointermove",e=>{
+ if(bansenPos&&Math.hypot(e.clientX-bansenPos.x,e.clientY-bansenPos.y)>4){
+  clearTimeout(bansenTimer);bansenPos=null}});
+["pointerup","pointercancel"].forEach(t=>cv.addEventListener(t,()=>{
+ clearTimeout(bansenTimer);bansenPos=null}));
+/* 駅名検索：押すとその駅を画面の中心へ */
+const stnSearchEl=$("stnSearch"),stnResultsEl=$("stnResults");
+function centerStation(routeIdx,st){
+ if(routeIdx!==ri){stop();switchRoute(routeIdx)}
+ const cx=(st.x1+st.x2)/2,cy=(st.y1+st.y2)/2;
+ sc.scrollLeft=cx*G*zoom-sc.clientWidth/2;
+ sc.scrollTop=cy*G*zoom-sc.clientHeight/2;
+ sel=new Set([st]);draw();
+ msg.textContent="駅「"+st.s+"」を中心に表示しました。"}
+function renderStnSearch(){
+ saveR();
+ const q=stnSearchEl.value.trim();
+ stnResultsEl.innerHTML="";
+ const hits=[];
+ routes.forEach((r,idx)=>(r.items||[]).forEach(it=>{
+  if(it.t==="stn"&&it.s&&(!q||it.s.includes(q)))hits.push({r,idx,it})}));
+ if(!hits.length){
+  const d=document.createElement("div");
+  d.textContent=q?"見つかりません":"駅名のある駅がありません";
+  d.style.cssText="font-size:12px;opacity:.65;padding:4px 2px";
+  stnResultsEl.appendChild(d);return}
+ hits.slice(0,20).forEach(({r,idx,it})=>{
+  const b=document.createElement("button");
+  b.textContent=it.s+"（"+r.name+"）";
+  b.style.cssText="display:block;width:100%;text-align:left;margin:3px 0;padding:9px 10px;min-height:40px";
+  b.onclick=()=>centerStation(idx,it);
+  stnResultsEl.appendChild(b)})}
+stnSearchEl.addEventListener("input",renderStnSearch);
+stnSearchEl.addEventListener("focus",renderStnSearch);
+stnSearchEl.addEventListener("keydown",e=>{
+ if(e.key==="Enter"){const b=stnResultsEl.querySelector("button");if(b)b.click()}});
+renderStnSearch();
+/* 列車の長さ：1〜30両 */
+let trainCars=Math.max(1,Math.min(30,parseInt(ls("g","haisen-train-cars"))||4));
+const trainLenEl=$("trainLen");
+for(let i=1;i<=30;i++){const o=document.createElement("option");o.value=i;o.textContent=i+"両";trainLenEl.appendChild(o)}
+trainLenEl.value=trainCars;
+trainLenEl.onchange=()=>{trainCars=+trainLenEl.value;ls("s","haisen-train-cars",trainCars);draw()};
+let trains=[];
+function drawTrainCars(){
+ if(!tr||tr.pending>0)return;
+ tr.path=tr.path||[];
+ const[ax,ay]=P(tr.a),[bx,by]=P(tr.b);
+ const hx=(ax+(bx-ax)*tr.t)*G,hy=(ay+(by-ay)*tr.t)*G;
+ if(tr.lastA!==tr.a){
+  if(tr.lastA!==null&&(nb.get(tr.a)||[]).includes(tr.lastA))tr.path.unshift(tr.lastA);
+  else{tr.path=[];const dl=Math.hypot(bx-ax,by-ay)||1;
+   for(let i=1;i<=(tr.cars||trainCars)+2;i++)tr.path.push(K(Math.round(ax-(bx-ax)/dl*i),Math.round(ay-(by-ay)/dl*i)))}
+  tr.lastA=tr.a;
+  if(tr.path.length>(tr.cars||trainCars)+5)tr.path.length=(tr.cars||trainCars)+5}
+ const pts=[{x:hx,y:hy},{x:ax*G,y:ay*G}];
+ tr.path.forEach(k=>{const[x,y]=P(k);pts.push({x:x*G,y:y*G})});
+ const posAt=d=>{
+  let a=0;
+  for(let i=1;i<pts.length;i++){
+   const seg=Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y);
+   if(seg>0&&a+seg>=d){const u=(d-a)/seg;
+    return{x:pts[i-1].x+(pts[i].x-pts[i-1].x)*u,
+           y:pts[i-1].y+(pts[i].y-pts[i-1].y)*u,
+           ang:Math.atan2(pts[i-1].y-pts[i].y,pts[i-1].x-pts[i].x)*180/Math.PI}}
+   a+=seg}
+  return null};
+ for(let i=(tr.cars||trainCars)-1;i>=0;i--){
+  const pos=posAt(i*30+15);if(!pos)continue;
+  const tf="translate("+pos.x+","+pos.y+") rotate("+pos.ang+")";
+  const vt=(tr.consist&&tr.consist[i])||(tr.type==="貨物"?(i===0?"機関車":"コキ"):"客車");
+  const base=tr.color||TYPE_COLORS[tr.type]||"#d33";
+  const rect=(x,y,w,h,fill,rx)=>el("rect",{x,y,width:w,height:h,rx:rx||1,fill,
+   stroke:"#fff","stroke-width":1.2,transform:tf});
+  const vlab=(txt,fill)=>{
+   /* 向きが逆さまになる角度では文字だけ180度回して読みやすくする */
+   const na=((pos.ang%360)+360)%360;
+   const flip=na>90&&na<270;
+   const t=el("text",{x:0,y:flip?-2.6:2.6,"font-size":7,"font-weight":700,
+    "text-anchor":"middle",fill:fill||"#fff",
+    transform:tf+(flip?" rotate(180)":"")});t.textContent=txt};
+  if(vt==="機関車"||vt==="ムド"){
+   rect(-13,-6,26,12,vt==="ムド"?"#64748b":"#374151",4);
+   rect(2,-4,9,8,vt==="ムド"?"#94a3b8":"#f59e0b",1);
+   if(vt==="ムド")vlab("ムド");
+  }else if(vt==="コキ"){
+   rect(-13,-5,26,10,"#92400e",1);rect(-10,-3.5,20,7,"#f59e0b",1);vlab("コキ","#78350f");
+  }else if(vt==="タキ"){
+   rect(-13,-4,26,8,"#4b5563",4);rect(-9,-5.5,18,11,"#d1d5db",5);vlab("タキ","#374151");
+  }else if(vt==="ホキ"){
+   el("polygon",{points:"-13,-6 13,-6 8,5 -8,5",fill:"#6b7280",stroke:"#fff","stroke-width":1.2,transform:tf});
+   vlab("ホキ");
+  }else if(vt==="チキ"){
+   rect(-14,-3,28,6,"#57534e",1);
+   el("line",{x1:-14,y1:-1.5,x2:14,y2:-1.5,stroke:"#d6d3d1","stroke-width":1.6,transform:tf});
+   el("line",{x1:-14,y1:1.5,x2:14,y2:1.5,stroke:"#d6d3d1","stroke-width":1.6,transform:tf});
+   vlab("チキ");
+  }else if(vt==="シキ"){
+   rect(-14,-6.5,28,13,"#1f2937",1);rect(-8,-4.5,16,9,"#b45309",1);vlab("シキ");
+  }else if(vt==="車掌車"){
+   rect(-11,-6,22,12,"#166534",3);rect(-4,-8,8,5,"#14532d",1);vlab("車掌");
+  }else rect(-13,-6,26,12,base,4);
+  if(i===0&&(tr.no||tr.dest||tr.type)){
+   const lab=[tr.no,tr.type,tr.dest?tr.dest+"行":""].filter(Boolean).join(" ");
+   const t=el("text",{x:pos.x,y:pos.y-12,"font-size":11,"font-weight":700,
+    "text-anchor":"middle",fill:tr.color||TYPE_COLORS[tr.type]||"#d33",
+    stroke:"var(--bg)","stroke-width":3,"paint-order":"stroke"});
+   t.textContent=lab}}}
+const drawWithBansen=draw;
+draw=function(){drawWithBansen();items.forEach(it=>{if(it.t==="pdoor")drawPdoor(it)});trains.forEach(t=>{tr=t;drawTrainCars()});tr=trains[0]||null};
+/* ホームドア：白線の位置にドアのパネルを並べる */
+function drawPdoor(it){
+ const dx=it.x2-it.x1,dy=it.y2-it.y1,len=Math.hypot(dx,dy);
+ if(!len)return;
+ const ux=dx/len,uy=dy/len,ang=Math.atan2(dy,dx)*180/Math.PI;
+ fenceOffsets(it).forEach(([ox,oy])=>{
+  for(let d=.25;d<len;d+=.5){
+   const cx=(it.x1+ux*d)*G+ox,cy=(it.y1+uy*d)*G+oy;
+   el("rect",{x:-6.5,y:-2.5,width:13,height:5,rx:1.5,fill:"var(--ac)","fill-opacity":.75,
+    stroke:"var(--panel)","stroke-width":1,
+    transform:"translate("+cx+","+cy+") rotate("+ang+")"})}})}
+/* 停車位置マーカー */
+let stopDwell=parseInt(ls("g","haisen-dwell"))||3;
+const dwellSelEl=$("dwellSel"),dwellMinEl=$("dwellMin");
+dwellMinEl.value=Math.floor(stopDwell/60);dwellSelEl.value=stopDwell%60;
+const updDwell=()=>{const m=Math.max(0,Math.min(99,parseInt(dwellMinEl.value)||0));
+ const sec=Math.max(0,Math.min(59,parseInt(dwellSelEl.value)||0));
+ dwellMinEl.value=m;dwellSelEl.value=sec;stopDwell=m*60+sec;ls("s","haisen-dwell",stopDwell)};
+dwellSelEl.onchange=updDwell;dwellMinEl.onchange=updDwell;
+const fmtDwell=v=>{const m=Math.floor(v/60),sec=v%60;return(m?m+"分":"")+(sec||!m?sec+"秒":"")};
+let stopDown=null;
+cv.addEventListener("pointerdown",e=>{if(tool==="stopPos")stopDown={x:e.clientX,y:e.clientY}});
+cv.addEventListener("pointerup",e=>{
+ if(tool!=="stopPos"||!stopDown)return;
+ const moved=Math.hypot(e.clientX-stopDown.x,e.clientY-stopDown.y);stopDown=null;
+ if(moved>8)return;
+ const p=snap(e);
+ if(!nb.has(K(p.x,p.y))){msg.textContent="停車位置は線路の上に置いてください。";return}
+ push();
+ const meta=trainMeta();const ex=items.find(it=>it.t==="stop"&&it.x===p.x&&it.y===p.y&&(meta.no?(it.no||"")===meta.no:(!it.no&&it.cars===trainCars)));
+ const dirs=[null,[1,0],[-1,0],[0,1],[0,-1]];
+ const names=["両方向から","右向き（→）のときだけ","左向き（←）のときだけ","下向き（↓）のときだけ","上向き（↑）のときだけ"];
+ if(!ex){items.push({t:"stop",x:p.x,y:p.y,cars:consistCars(),d:0,dwell:stopDwell,dep:$("depTime").value||null,...trainMeta(),...stopMeta()});
+  msg.textContent=trainCars+"両編成の停車位置を置きました（両方向から・停車"+fmtDwell(stopDwell)+"）。もう一度クリックで方向を変えられます。"}
+ else{const nd=(ex.d||0)+1;
+  if(nd>=dirs.length){items.splice(items.indexOf(ex),1);msg.textContent=trainCars+"両の停車位置を削除しました。"}
+  else{ex.d=nd;ex.dx=dirs[nd][0];ex.dy=dirs[nd][1];ex.dwell=stopDwell;ex.dep=$("depTime").value||null;ex.cars=trainCars;Object.assign(ex,trainMeta(),stopMeta());
+   msg.textContent=trainCars+"両編成は"+names[nd]+"止まります（停車"+fmtDwell(stopDwell)+"）。"}}
+ commit()});
+function drawStopMarkers(){
+ items.forEach(it=>{
+  if(it.t!=="stop")return;
+  const idx=items.filter(o=>o.t==="stop"&&o.x===it.x&&o.y===it.y).indexOf(it);
+  const x=it.x*G,y=it.y*G-idx*18;
+  const col=it.color||TYPE_COLORS[it.type]||"var(--ac)";
+  const lab=(it.no||it.cars+"両")+"停"+(["","→","←","↓","↑"][it.d||0]||"");
+  const w=Math.max(34,lab.length*8+12);
+  el("line",{x1:x,y1:it.y*G,x2:x,y2:y-16,stroke:col,"stroke-width":2});
+  el("rect",{x:x-w/2,y:y-32,width:w,height:16,rx:3,fill:col,stroke:"#fff","stroke-width":1});
+  const t=el("text",{x:x,y:y-20,"font-size":10,"font-weight":700,"text-anchor":"middle",fill:"#fff"});
+  t.textContent=lab})}
+const drawWithTrain=draw;
+draw=function(){drawWithTrain();drawBridges();drawStopMarkers()};
+/* 行き止まりで折り返し：最後尾が先頭になって戻る */
+function doTurnaround(c,p){
+ const behind=[c,p,...tr.path];
+ const need=(tr.cars||trainCars)*30;
+ let acc=0;
+ for(let i=1;i<behind.length;i++){
+  const[x1,y1]=P(behind[i-1]),[x2,y2]=P(behind[i]);
+  const seg=Math.hypot(x2-x1,y2-y1)*G;
+  if(acc+seg>=need){
+   const a=behind[i-1],b=behind[i];
+   if(!(nb.get(a)||[]).includes(b))return false;
+   if(tr.consist)tr.consist=[...tr.consist].reverse();
+   tr.a=a;tr.b=b;tr.t=seg?(need-acc)/seg:0;
+   tr.path=behind.slice(0,i-1).reverse();
+   tr.lastA=a;
+   tr.dwell=stopDwell;tr.lastStop=null;
+   msg.textContent="行き止まりで折り返し停車中（"+stopDwell+"秒）";
+   return true}
+  acc+=seg}
+ return false}
+/* 立体交差：下の線路を切って上の線路に橋を描く */
+let bridgeDown=null;
+cv.addEventListener("pointerdown",e=>{if(tool==="bridge")bridgeDown={x:e.clientX,y:e.clientY}});
+cv.addEventListener("pointerup",e=>{
+ if(tool!=="bridge"||!bridgeDown)return;
+ const moved=Math.hypot(e.clientX-bridgeDown.x,e.clientY-bridgeDown.y);bridgeDown=null;
+ if(moved>8)return;
+ const p=snap(e);
+ const around=nb.get(K(p.x,p.y))||[];
+ const axes=new Set(around.map(k=>{const[q,r]=P(k),dx=Math.sign(q-p.x),dy=Math.sign(r-p.y);
+  return dy===0?"h":dx===0?"v":dx===dy?"d1":"d2"}));
+ const overs=["h","v","d1","d2"].filter(o=>axes.has(o)),
+       labels={h:"横",v:"縦",d1:"斜め↘",d2:"斜め↗"};
+ if(overs.length<2){msg.textContent="立体交差は線路が交わる場所に置いてください。";return}
+ push();
+ const ex=items.find(it=>it.t==="bridge"&&it.x===p.x&&it.y===p.y);
+ if(!ex){items.push({t:"bridge",x:p.x,y:p.y,over:overs[0]});
+  msg.textContent="立体交差にしました（"+labels[overs[0]]+"の線路が上）。もう一度クリックで上になる線路が替わります。"}
+ else{const ni=overs.indexOf(ex.over)+1;
+  if(ni>=overs.length){items.splice(items.indexOf(ex),1);msg.textContent="立体交差を解除しました。"}
+  else{ex.over=overs[ni];msg.textContent=labels[ex.over]+"の線路が上になりました。"}}
+ commit()});
+function drawBridges(){
+ items.forEach(it=>{
+  if(it.t!=="bridge")return;
+  const x=it.x*G,y=it.y*G;
+  const ang={h:0,v:90,d1:45,d2:-45}[it.over]||0;
+  const tr="rotate("+ang+" "+x+" "+y+")";
+  el("rect",{x:x-7,y:y-14,width:14,height:28,fill:"var(--bg)",transform:tr});
+  [-5,5].forEach(o=>{
+   el("line",{x1:x-18,y1:y+o,x2:x+18,y2:y+o,stroke:"var(--fg)","stroke-width":2,transform:tr})});
+  el("line",{x1:x-18,y1:y,x2:x+18,y2:y,stroke:"var(--fg)","stroke-width":3,transform:tr})})}
+/* 列車ワープ */
+let warpDown=null,warpDir={};
+cv.addEventListener("pointerdown",e=>{if(tool==="warp")warpDown={x:e.clientX,y:e.clientY}});
+cv.addEventListener("pointerup",e=>{
+ if(tool!=="warp"||!warpDown)return;
+ const moved=Math.hypot(e.clientX-warpDown.x,e.clientY-warpDown.y);warpDown=null;
+ if(moved>8)return;
+ const p=snap(e),node=K(p.x,p.y),l=nb.get(node);
+ if(!l||!l.length){msg.textContent="ワープ先は線路の上を選んでください。";return}
+ const di=(warpDir[node]||0)%l.length;
+ warpDir[node]=di+1;
+ const cur=trains[trains.length-1];
+ if(cur){cur.a=node;cur.b=l[di];cur.t=0;cur.dwell=0;cur.lastStop=null;
+  cur.waiting=false;cur.faces=new Set();cur.inStn=false;cur.path=[];cur.lastA=null;tr=cur;
+  const wm=trainMeta();
+  if(wm.consist||wm.no){Object.assign(cur,{no:wm.no,dest:wm.dest,type:wm.type,color:wm.color});
+   const c=parseConsist(wm.consist);
+   if(c){cur.consist=c;cur.cars=c.length}else{cur.consist=null;cur.cars=trainCars}}}
+ else spawnTrain(node,di,trainCars,trainMeta());
+ if(!run){run=true;last=performance.now();$("run").textContent="■ 止める";requestAnimationFrame(tick)}
+ msg.textContent="列車をワープさせました。同じ場所をもう一度クリックすると向きが変わります。";
+ draw()});
+/* 複数列車の同時走行 */
+function spawnTrain(node,di,cars,meta){
+ const l=nb.get(node);if(!l||!l.length)return null;
+ const t={a:node,b:l[di%l.length],t:0,cars:cars||trainCars,dwell:0,lastStop:null,
+          faces:new Set(),inStn:false,path:[],lastA:null};
+ if(meta)Object.assign(t,{no:meta.no,dest:meta.dest,type:meta.type,color:meta.color,pat:meta.pat||null,patOff:meta.patOff||0});
+ if(meta&&meta.consist){const c=parseConsist(meta.consist);
+  if(c){t.consist=c;t.cars=c.length}}
+ t.passedNodes=new Set();
+ if(meta&&meta.startTime){const[h,m]=meta.startTime.split(":").map(Number);
+  const wait=(h*60+m-300+1440)%1440;
+  if(wait>0&&wait<=720)t.pending=wait}
+ trains.push(t);tr=t;return t}
+stop=function(){run=false;trains=[];tr=null;$("run").textContent="▶ 走らせる";draw()};
+$("run").onclick=()=>{
+ if(run){stop();return}
+ const sps=items.filter(it=>it.t==="startPt");
+ if(!sps.length&&!start){msg.textContent="先に「列車の始点」を線路の上に置いてください。";return}
+ trains=[];passed=0;clk=0;updDate();
+ if(sps.length)sps.forEach(sp=>spawnTrain(K(sp.x,sp.y),sp.d,sp.cars,sp));
+ else spawnTrain(K(start.x,start.y),start.d,trainCars,trainMeta());
+ run=true;last=performance.now();$("run").textContent="■ 止める";
+ msg.textContent="走行中。「列車を追加」で同時に走らせられます。";
+ requestAnimationFrame(tick)};
+const addTrainBtn=document.createElement("button");
+addTrainBtn.textContent="＋ 列車を追加";
+addTrainBtn.title="始点からもう1編成走らせる（長さは現在の選択）";
+$("run").after(addTrainBtn);
+let addIdx=0;
+addTrainBtn.onclick=()=>{
+ const sps=items.filter(it=>it.t==="startPt");
+ if(!sps.length&&!start){msg.textContent="先に「列車の始点」を線路の上に置いてください。";return}
+ const sp=sps.length?sps[addIdx++%sps.length]:start;
+ const node=K(sp.x,sp.y);
+ if(trains.some(t=>t.a===node&&t.t<0.5)){
+  msg.textContent="始点に列車がいます。少し待つか、ワープでずらしてください。";return}
+ spawnTrain(node,sp.d,sp.cars||trainCars,sp.no||sp.type?sp:trainMeta());
+ if(!run){run=true;last=performance.now();$("run").textContent="■ 止める";requestAnimationFrame(tick)}
+ msg.textContent=trains.length+"編成が走行中です。";draw()};
+function trainBlocked(){
+ const myIdx=trains.indexOf(tr);
+ return trains.some((o,oi)=>{
+  if(o===tr)return false;
+  /* 同じ区間を向かい合って進む場合は両方止める（正面衝突防止） */
+  if(o.a===tr.b&&o.b===tr.a)return true;
+  const occ=new Set([o.a,...(o.path||[]).slice(0,(o.cars||trainCars)+1)]);
+  if(occ.has(tr.b))return true;
+  if(o.b===tr.b){
+   /* 停車中・出発待ちの列車の「次に進む先」は塞がない */
+   if(o.dwell>0||o.pending>0||o.held)return false;
+   /* 同じポイントへ両方から入ろうとしたとき、両方止まって
+      永久に動かなくならないよう、ポイントに近い方を先に通す。
+      同じ近さなら先に走り始めた方を優先する */
+   const ot=o.t||0,mt=tr.t||0;
+   if(ot>mt+1e-9)return true;
+   if(Math.abs(ot-mt)<=1e-9&&oi<myIdx)return true}
+  return false})}
+function stepTrain(dt,f){
+ if(tr.held)return true;
+ if(tr.pending>0){tr.pending-=dt*f;
+  if(tr.pending<=0)msg.textContent=(tr.no||"列車")+"が走り始めました。";
+  return true}
+ if(tr.dwell>0){
+  if(tr.waitForNo&&!overtakePending(tr)){
+   applyRoutePoints(tr);tr.waitForNo=null;
+   msg.textContent=(tr.no||"列車")+"の通過待ちが終わり、ポイントを切り替えました。"}
+  tr.dwell-=dt*f;
+  if(tr.dwell<=0){
+   if(tr.waitForNo&&overtakePending(tr)){tr.dwell=0.5;
+    msg.textContent=(tr.no||"列車")+"は"+tr.waitForNo+"の通過待ち中（信号は赤のまま）";}
+   else{tr.waitForNo=null;
+    if(tr.turnPending){
+     /* 逆走する前に進路を開ける：ポイントを切り替え、先が空くまで出ない */
+     applyRoutePoints(tr);
+     const behind=[tr.a,...(tr.path||[])].slice(tr.cars||trainCars,(tr.cars||trainCars)+1);
+     if(routeAheadOccupied(tr,behind)){tr.dwell=0.5;
+      msg.textContent=(tr.no||"列車")+"は折り返しの進路が開くまで待っています（信号は赤）。"}
+     else{tr.turnPending=false;reverseTrain(tr);applyRoutePoints(tr);
+      msg.textContent=(tr.no||"列車")+"が折り返しました（進路を開けて発車）。"}}
+    else msg.textContent="発車しました。"}}
+  return true}
+ if(trainBlocked()){
+  if(!tr.waiting){tr.waiting=true;msg.textContent="前の列車がいるため自動で止まっています。"}
+  return true}
+ tr.waiting=false;
+ {const[ax0,ay0]=P(tr.a);
+  if(items.some(it=>it.t==="sig"&&it.x===ax0&&it.y===ay0)
+     &&(nb.get(tr.b)||[]).length>=3)applyRoutePoints(tr)}
+ const[ax2,ay2]=P(tr.a),[bx2,by2]=P(tr.b);
+ tr.t+=dt*SP*f/(Math.hypot(bx2-ax2,by2-ay2)||1);
+ while(tr.t>=1){tr.t-=1;const c=tr.b,p=tr.a;
+  {const faces=platAt.get(c),stn=inStn(c);let add=0;
+   if(faces)faces.forEach(fc=>{if(!tr.faces||!tr.faces.has(fc))add++});
+   if(stn&&!faces&&!tr.inStn)add++;
+   if(add){passed+=add;msg.textContent="駅・ホーム通過："+passed+"回"}
+   tr.faces=faces?new Set(faces):new Set();tr.inStn=stn}
+  {const[cx,cy]=P(c),lk=items.find(it=>it.t==="link"&&it.x===cx&&it.y===cy);
+   if(lk){msg.textContent="列車が他路線へ入りました。";return false}
+   const ep=items.find(it=>it.t==="endPt"&&it.x===cx&&it.y===cy&&(patMatch(it,tr)||(!it.no&&it.cars===(tr.cars||trainCars))));
+   if(ep){msg.textContent=(tr.no||(tr.cars||trainCars)+"両編成")+"が終点に到着しました。";return false}}
+  {const[cx,cy]=P(c);
+   const[px0,py0]=P(p),hx0=Math.sign(cx-px0),hy0=Math.sign(cy-py0);
+   const gate=items.find(it=>it.t==="warpGate"&&it.x===cx&&it.y===cy&&
+     (!it.dx&&!it.dy||(it.dx===hx0&&it.dy===hy0)));
+   if(gate&&tr.lastGate!==c){
+    const hx=hx0,hy=hy0;
+    const dest=K(gate.tx,gate.ty),ns=nb.get(dest)||[];
+    const nb2=ns.find(k=>{const[q,r]=P(k);
+      return Math.sign(q-gate.tx)===hx&&Math.sign(r-gate.ty)===hy})||ns[0];
+    if(nb2){tr.a=dest;tr.b=nb2;tr.t=0;tr.path=[];tr.lastA=dest;
+     tr.lastStop=null;tr.lastGate=dest;
+     msg.textContent=(tr.no||"列車")+"がワープしました。";break}}}
+  if(tr.lastGate&&tr.lastGate!==c)tr.lastGate=null;
+  let n=pick(c,p);
+  if(!n){if((nb.get(c)||[]).length===1){if(doTurnaround(c,p))break;n=p}
+   else{msg.textContent="進めない列車を止めました。";return false}}
+  if(autoPt&&n!==p){const fw=fwd(c,p);
+   if(fw.length>1)pts[c]=(nb.get(c)||[]).indexOf(fw[(fw.indexOf(n)+1)%fw.length])}
+  {const[cx,cy]=P(c);
+   if(tr.lastStop&&tr.lastStop!==c)tr.lastStop=null;
+   const[px,py]=P(p),tvx=Math.sign(cx-px),tvy=Math.sign(cy-py);
+   const cars=tr.cars||trainCars;
+   const sm=items.find(it=>it.t==="stop"&&it.x===cx&&it.y===cy&&(patMatch(it,tr)||(!it.no&&it.cars===cars))&&(!it.d||(it.dx===tvx&&it.dy===tvy)));
+   if(sm&&sm.mode==="pass"&&tr.lastStop!==c){tr.lastStop=c;
+    msg.textContent=(tr.no||cars+"両編成")+"が通過しました。"}
+   else if(sm&&tr.lastStop!==c){tr.a=c;tr.b=n;tr.t=0;
+    tr.dwell=(sm.dwell!==undefined?sm.dwell:stopDwell);tr.lastStop=c;
+    if(sm.mode==="turn")tr.turnPending=true;
+    if(sm.destAfter!==undefined)tr.dest=sm.destAfter;
+    if(sm.typeAfter)tr.type=sm.typeAfter;
+    if(sm.mode==="wait"){tr.waitForNo=sm.waitFor||null;tr.waitNode=c}
+    if(sm.dep){const[h,m]=addMinutes(sm.dep,tr.patOff||0).split(":").map(Number);
+     const now=(300+clk)%1440,wait=(h*60+m-now+1440)%1440;
+     /* 発車時刻まで待つのは、早着のときだけ。環状線を何周もして
+        夕方に着いた列車が翌朝の発車時刻まで止まり続けないよう、
+        待てる長さは到着→発車の予定間隔＋余裕（最低60分）までにする */
+     let cap=60;
+     if(sm.arr){const[ah,am]=addMinutes(sm.arr,tr.patOff||0).split(":").map(Number);
+      cap=Math.max(60,((h*60+m-(ah*60+am)+1440)%1440)+30)}
+     if(wait>0&&wait<=cap)tr.dwell=Math.max(tr.dwell,wait)}
+    msg.textContent=(tr.no||cars+"両編成")+(sm.mode==="wait"?"が通過待ち中":sm.mode==="turn"?"が折り返し停車中":"が停車中")+(sm.dep?"（"+sm.dep+"発車）":"（"+fmtDwell(tr.dwell)+"）");break}}
+  tr.a=c;tr.b=n;if(tr.passedNodes)tr.passedNodes.add(c)}
+ return true}
+tick=function(ts){
+ if(!run)return;
+ const dt=Math.min(.05,(ts-last)/1000);last=ts;
+ const f=paused?0:spd;clk+=dt*f;
+ trains=trains.filter(t=>{tr=t;return stepTrain(dt,f)});
+ tr=trains[0]||null;
+ if(!trains.length){stop();return}
+ $("clock").textContent=fmt(clk);updDate();draw();
+ requestAnimationFrame(tick)};
+/* 時刻表（ダイヤ） */
+/* 時刻表：駅・ホーム（番線）ごとに表示。追加表示か切り替えかを選べる */
+let ttSections=[];
+$("ttBtn").onclick=()=>{
+ saveR();
+ const rows=[];
+ routes.forEach(r=>(r.items||[]).forEach(it=>{
+  if(it.t!=="stop")return;
+  const st=(r.items||[]).find(x=>x.t==="stn"&&it.x>=x.x1&&it.x<=x.x2&&it.y>=x.y1&&it.y<=x.y2);
+  const pats=(r.items||[]).filter(x=>x.t==="startPt"&&x.pat&&(x.pat===it.pat||x.pat===it.no));
+  const variants=pats.length?pats.map(sp=>({no:sp.no,off:sp.patOff||0})):[{no:it.no,off:0}];
+  variants.forEach(v=>rows.push({dep:it.dep?addMinutes(it.dep,v.off):"--:--",
+             arr:it.arr?addMinutes(it.arr,v.off):"--:--",plat:it.plat||"",
+             mode:{pass:"通過",wait:"通過待ち",turn:"折り返し"}[it.mode]||"停車",
+             stn:(st&&st.s)||"（駅名なし）",route:r.name,cars:it.cars,
+             no:v.no||"",type:it.type||"",dest:it.dest||"",
+             color:it.color||TYPE_COLORS[it.type]||"",
+             dwell:fmtDwell(it.dwell!==undefined?it.dwell:stopDwell)}))}));
+ const old=document.getElementById("ttDlg");if(old)old.remove();
+ const d=document.createElement("div");d.id="ttDlg";
+ d.style.cssText="position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center";
+ const card=document.createElement("div");
+ card.style.cssText="background:var(--panel);color:var(--fg);border-radius:12px;padding:16px;max-width:min(640px,94vw);max-height:86vh;overflow:auto;width:100%";
+ const h=document.createElement("h3");h.textContent="時刻表（駅・ホームごと）";h.style.margin="0 0 10px";
+ card.appendChild(h);
+ if(!rows.length){
+  const t=document.createElement("p");
+  t.textContent="まだ停車位置がありません。駅での扱いと発着ホームを選んで停車位置標を置くと、ここに載ります。";
+  card.appendChild(t)}
+ else{
+  const stns=[...new Set(rows.map(r=>r.stn))];
+  const ctl=document.createElement("div");
+  ctl.style.cssText="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px";
+  const stnSel=document.createElement("select");stnSel.id="ttStnSel";
+  stns.forEach(n=>{const o=document.createElement("option");o.value=n;o.textContent=n+"駅";stnSel.appendChild(o)});
+  const platSel=document.createElement("select");platSel.id="ttPlatSel";
+  const fillPlat=()=>{
+   const plats=[...new Set(rows.filter(r=>r.stn===stnSel.value).map(r=>r.plat))];
+   platSel.innerHTML="";
+   plats.forEach(v=>{const o=document.createElement("option");o.value=v;
+    o.textContent=v?v+"番線":"番線未設定";platSel.appendChild(o)})};
+  fillPlat();
+  stnSel.onchange=fillPlat;
+  const showBtn=document.createElement("button");showBtn.textContent="この駅・ホームだけ表示";
+  const addBtn=document.createElement("button");addBtn.textContent="追加で表示";
+  ctl.append(stnSel,platSel,showBtn,addBtn);
+  card.appendChild(ctl);
+  const body=document.createElement("div");card.appendChild(body);
+  const render=()=>{
+   body.innerHTML="";
+   ttSections.forEach((sec,si)=>{
+    const head=document.createElement("div");
+    head.style.cssText="display:flex;align-items:center;gap:8px;margin:12px 0 4px";
+    const t=document.createElement("b");
+    t.textContent=sec.stn+"駅 "+(sec.plat?sec.plat+"番線":"番線未設定");
+    const x=document.createElement("button");x.textContent="✕";
+    x.title="この表示を閉じる";
+    x.onclick=()=>{ttSections.splice(si,1);render()};
+    head.append(t,x);body.appendChild(head);
+    const list=rows.filter(r=>r.stn===sec.stn&&r.plat===sec.plat)
+      .sort((a,b)=>a.dep.localeCompare(b.dep)||a.no.localeCompare(b.no));
+    const table=document.createElement("table");
+    table.style.cssText="border-collapse:collapse;width:100%;font-size:14px";
+    table.innerHTML="<tr><th>列車番号</th><th>種別</th><th>行き先</th><th>到着</th><th>発車</th><th>扱い</th><th>停車</th></tr>";
+    list.forEach(r=>{
+     const trEl=document.createElement("tr");
+     [r.no,r.type,r.dest,r.arr,r.dep,r.mode,r.dwell].forEach((v,vi)=>{
+      const td=document.createElement("td");td.textContent=v;
+      td.style.cssText="border-top:1px solid var(--bd);padding:6px 8px;text-align:left"
+        +(vi===1&&r.color?";color:"+r.color+";font-weight:700":"");
+      trEl.appendChild(td)});
+     table.appendChild(trEl)});
+    body.appendChild(table)})};
+  showBtn.onclick=()=>{ttSections=[{stn:stnSel.value,plat:platSel.value}];render()};
+  addBtn.onclick=()=>{
+   if(!ttSections.some(x=>x.stn===stnSel.value&&x.plat===platSel.value))
+    ttSections.push({stn:stnSel.value,plat:platSel.value});
+   render()};
+  ttSections=ttSections.filter(sec=>rows.some(r=>r.stn===sec.stn&&r.plat===sec.plat));
+  if(!ttSections.length)ttSections=[{stn:rows[0].stn,plat:rows[0].plat}];
+  render()}
+ const close=document.createElement("button");
+ close.textContent="閉じる";close.style.cssText="margin-top:12px;padding:10px 22px";
+ close.onclick=()=>d.remove();
+ card.appendChild(close);
+ d.appendChild(card);
+ d.onclick=e=>{if(e.target===d)d.remove()};
+ document.body.appendChild(d)};
+/* 列車ごとの始点 */
+let startDown=null;
+cv.addEventListener("pointerdown",e=>{if(tool==="start")startDown={x:e.clientX,y:e.clientY}});
+cv.addEventListener("pointerup",e=>{
+ if(tool!=="start"||!startDown)return;
+ const moved=Math.hypot(e.clientX-startDown.x,e.clientY-startDown.y);startDown=null;
+ if(moved>8)return;
+ const p=snap(e),l=nb.get(K(p.x,p.y));
+ if(!l){msg.textContent="始点は線路の上に置いてください。";return}
+ push();
+ const meta=trainMeta();const ex=items.find(it=>it.t==="startPt"&&it.x===p.x&&it.y===p.y&&(meta.no?(it.no||"")===meta.no:!it.no));
+ if(!ex){
+  const meta=trainMeta();
+  const cnt=Math.max(1,Math.min(20,+((($("patCount")||{}).value)||1)));
+  const ivl=Math.max(1,Math.min(120,+((($("patInterval")||{}).value)||10)));
+  if(cnt>1&&meta.pat){
+   for(let i=0;i<cnt;i++)items.push({t:"startPt",x:p.x,y:p.y,d:0,cars:consistCars(),
+    ...meta,no:bumpNo(meta.no,i*2),patOff:i*ivl,
+    startTime:addMinutes(meta.startTime||"05:00",i*ivl)});
+   msg.textContent="パターンダイヤの始点を置きました（"+meta.type+" "+(meta.dest||"")+"行が"+ivl+"分間隔で"+cnt+"本）。もう一度クリックで向きが変わります。"}
+  else{items.push({t:"startPt",x:p.x,y:p.y,d:0,cars:consistCars(),...meta});
+   msg.textContent=trainCars+"両編成の始点を置きました。もう一度クリックで向きが変わります。"}}
+ else if(ex.d+1<l.length){
+  const nd=ex.d+1;
+  items.forEach(it=>{if(it.t==="startPt"&&it.x===p.x&&it.y===p.y&&
+    (ex.pat?it.pat===ex.pat:it===ex))it.d=nd});
+  msg.textContent="始点の向きを変えました。"}
+ else{
+  for(let i=items.length-1;i>=0;i--){const it=items[i];
+   if(it.t==="startPt"&&it.x===p.x&&it.y===p.y&&(ex.pat?it.pat===ex.pat:it===ex))
+    items.splice(i,1)}
+  msg.textContent="始点を削除しました。"}
+ commit()});
+function drawStartPts(){
+ items.forEach(it=>{
+  if(it.t!=="startPt")return;
+  const l=nb.get(K(it.x,it.y));if(!l||!l.length)return;
+  const n=P(l[it.d%l.length]);
+  const a=Math.atan2(n[1]-it.y,n[0]-it.x)*180/Math.PI;
+  el("path",{d:"M12 0L-7 -8L-7 8Z",fill:"var(--ok)",stroke:"#fff","stroke-width":1,
+   transform:"translate("+it.x*G+","+it.y*G+") rotate("+a+")"});
+  const idx=items.filter(o=>o.t==="startPt"&&o.x===it.x&&o.y===it.y).indexOf(it);
+  const col=it.color||TYPE_COLORS[it.type]||"var(--ok)";
+  const t=el("text",{x:it.x*G,y:it.y*G-14-idx*13,"font-size":10,"font-weight":700,
+   "text-anchor":"middle",fill:col,stroke:"var(--bg)","stroke-width":3,"paint-order":"stroke"});
+  t.textContent=(it.no||(it.cars||trainCars)+"両")+"始"})}
+const drawWithStarts=draw;
+draw=function(){drawWithStarts();drawStartPts()};
+/* 列車ごとの終点 */
+let endDown=null;
+cv.addEventListener("pointerdown",e=>{if(tool==="endPt")endDown={x:e.clientX,y:e.clientY}});
+cv.addEventListener("pointerup",e=>{
+ if(tool!=="endPt"||!endDown)return;
+ const moved=Math.hypot(e.clientX-endDown.x,e.clientY-endDown.y);endDown=null;
+ if(moved>8)return;
+ const p=snap(e);
+ if(!nb.has(K(p.x,p.y))){msg.textContent="終点は線路の上に置いてください。";return}
+ push();
+ const meta=trainMeta();const ex=items.findIndex(it=>it.t==="endPt"&&it.x===p.x&&it.y===p.y&&(meta.no?(it.no||"")===meta.no:(!it.no&&it.cars===trainCars)));
+ if(ex>=0){items.splice(ex,1);msg.textContent=trainCars+"両編成の終点を削除しました。"}
+ else{items.push({t:"endPt",x:p.x,y:p.y,cars:consistCars(),...trainMeta()});
+  msg.textContent=trainCars+"両編成の終点を置きました。着くと運行終了します。"}
+ commit()});
+function drawEndPts(){
+ items.forEach(it=>{
+  if(it.t!=="endPt")return;
+  const x=it.x*G,y=it.y*G;
+  const idx=items.filter(o=>o.t==="endPt"&&o.x===it.x&&o.y===it.y).indexOf(it);
+  const col=it.color||TYPE_COLORS[it.type]||"#d33";
+  el("line",{x1:x,y1:y,x2:x,y2:y-18,stroke:col,"stroke-width":2});
+  el("path",{d:"M0 0L14 4L0 8Z",fill:col,transform:"translate("+x+","+(y-18)+")"});
+  const t=el("text",{x:x,y:y+16+idx*13,"font-size":10,"font-weight":700,
+   "text-anchor":"middle",fill:col,stroke:"var(--bg)","stroke-width":3,"paint-order":"stroke"});
+  t.textContent=(it.no||(it.cars||trainCars)+"両")+"終"})}
+const drawWithEnds=draw;
+draw=function(){drawWithEnds();drawEndPts()};
+/* 列車番号・行き先・種別・色 */
+const TYPE_COLORS={"普通":"#2563eb","快速":"#16a34a","急行":"#f59e0b","特急":"#d33","回送":"#6b7280","貨物":"#92400e"};
+const WAGON_TYPES=["機関車","ムド","コキ","シキ","チキ","タキ","ホキ","車掌車","客車"];
+function parseConsist(str){
+ if(!str)return null;
+ const out=[];
+ String(str).split(/[,、・\s]+/).filter(Boolean).forEach(tok=>{
+  const m=tok.match(/^(.+?)[x×*](\d+)$/);
+  const name=m?m[1]:tok,n=m?Math.min(30,+m[2]):1;
+  for(let i=0;i<n&&out.length<30;i++)out.push(name)});
+ return out.length?out:null}
+function consistCars(){const c=parseConsist(($("consist")||{}).value);return c?c.length:trainCars}
+function trainMeta(){
+ return{no:$("trainNo").value.trim(),dest:$("trainDest").value.trim(),
+        type:$("trainType").value,color:$("trainColor").value||null,
+        consist:($("consist")||{}).value.trim()||null,
+        pat:(+((($("patCount")||{}).value)||0)>1)
+          ?(($("trainNo").value.trim())||$("trainType").value+"|"+$("trainDest").value.trim()):null,
+        startTime:($("startTime")||{}).value||null}}
+function patMatch(it,t){
+ return !!(t&&((it.no&&(it.no===t.no||it.no===t.pat))||(it.pat&&t.pat&&it.pat===t.pat)))}
+function addMinutes(hm,add){
+ if(!hm)return hm;const[h,m]=hm.split(":").map(Number);
+ const v=((h*60+m+add)%1440+1440)%1440;
+ return String(Math.floor(v/60)).padStart(2,"0")+":"+String(v%60).padStart(2,"0")}
+function bumpNo(no,add){
+ const m=String(no||"").match(/^(.*?)(\d+)(\D*)$/);
+ return m?m[1]+(+m[2]+add)+m[3]:no}
+/* 3駅の簡易路線サンプル */
+const simpleBtn=document.createElement("button");
+simpleBtn.textContent="3駅の簡易路線サンプル";
+$("sample").after(simpleBtn);
+simpleBtn.onclick=()=>{
+ const meta={no:"101M",dest:"うみ",type:"普通",color:null};
+ const stns=[["あおば",4],["さくら",15],["うみ",26]];
+ const its=[{t:"line",x1:2,y1:10,x2:34,y2:10}];
+ stns.forEach(([nm,x],i)=>{
+  its.push({t:"stn",x1:x,y1:8,x2:x+6,y2:12,s:nm});
+  its.push({t:"plat",x1:x,y1:11,x2:x+6,y2:11,w:"a"});
+  its.push({t:"sig",x:x+6,y:9});
+  its.push({t:"stop",x:x+6,y:10,cars:4,d:1,dx:1,dy:0,dwell:10,mode:"stop",plat:"1",
+            arr:"05:"+String(2+i*14).padStart(2,"0"),
+            dep:"05:"+String(12+i*14).padStart(2,"0"),...meta})});
+ its.push({t:"startPt",x:3,y:10,d:0,cars:4,startTime:"05:00",...meta});
+ its.push({t:"endPt",x:34,y:10,cars:4,...meta});
+ saveR();stop();
+ routes.push({id:nid++,name:"簡易路線（サンプル）",items:its,start:null,pts:{}});
+ switchRoute(routes.length-1);
+ ls("s","haisen-auto",data());fitZoom();
+ msg.textContent="3駅の簡易路線を表示しました。「▶ 走らせる」で101Mが各駅に止まります。"};
+/* ===== 運転系統：駅での扱い・通過待ち・進路・開始時刻 ===== */
+function stopMeta(){
+ return{mode:($("stopMode")||{}).value||"stop",
+        arr:($("arrTime")||{}).value||null,
+        plat:($("platSel")||{}).value.trim()||"",
+        waitFor:($("waitFor")||{}).value.trim()||null}}
+function applyRoutePoints(t){
+ items.forEach(it=>{
+  if(it.t!=="routePt")return;
+  if(it.no&&!patMatch(it,t))return;
+  const c=K(it.x,it.y),exit=K(it.x+it.dx,it.y+it.dy);
+  const i=(nb.get(c)||[]).indexOf(exit);
+  if(i>=0)pts[c]=i})}
+function routeAheadOccupied(t,nodes){
+ const occ=new Set();
+ trains.forEach(o=>{if(o===t)return;
+  [o.b,o.a,...(o.path||[]).slice(0,(o.cars||trainCars)+1)].forEach(k=>occ.add(k))});
+ return nodes.some(k=>occ.has(k))}
+function overtakePending(t){
+ if(!t.waitForNo)return false;
+ const o=trains.find(x=>x!==t&&(x.pat&&x.pat===t.waitForNo
+   ?(x.patOff||0)===(t.patOff||0):x.no===t.waitForNo));
+ if(!o)return false;
+ if(!o.passedNodes)return true;
+ const[wx,wy]=P(t.waitNode);
+ /* 相手が駅に入っただけでは発車しない。待っている列車の位置を
+    相手の最後尾まで通り過ぎてから発車する（追い越し完了） */
+ const[ax,ay]=P(o.a),[bx,by]=P(o.b);
+ const dx=Math.sign(bx-ax),dy=Math.sign(by-ay);
+ if(!dx&&!dy)return true;
+ const tail=o.cars||4;
+ for(const k of o.passedNodes){const[q,r]=P(k);
+  if(dx>0&&q>=wx+tail)return false;
+  if(dx<0&&q<=wx-tail)return false;
+  if(dy>0&&r>=wy+tail)return false;
+  if(dy<0&&r<=wy-tail)return false}
+ return true}
+function reverseTrain(t){
+ const behind=[t.a,...(t.path||[])];
+ const need=(t.cars||trainCars)*30;let acc=0;
+ for(let i=1;i<behind.length;i++){
+  const[x1,y1]=P(behind[i-1]),[x2,y2]=P(behind[i]);
+  const seg=Math.hypot(x2-x1,y2-y1)*G;
+  if(acc+seg>=need){
+   const a=behind[i-1],b=behind[i];
+   if(!(nb.get(a)||[]).includes(b))return;
+   if(t.consist)t.consist=[...t.consist].reverse();
+   t.a=a;t.b=b;t.t=seg?(need-acc)/seg:0;
+   t.path=behind.slice(0,i-1).reverse();t.lastA=a;t.lastStop=null;
+   return}
+  acc+=seg}
+ /* 走ってきた距離が編成長に足りないときは、その場で向きを変える。
+    編成だけ反転して同じ向きに走り続けないようにする */
+ if(t.consist)t.consist=[...t.consist].reverse();
+ const tmp=t.a;t.a=t.b;t.b=tmp;t.t=1-(t.t||0);
+ t.path=[];t.lastA=null;t.lastStop=null}
+/* ポイントごとの進路（列車番号ごと） */
+const pickBase=pick;
+pick=function(c,p){
+ const[cx,cy]=P(c);
+ const r=items.find(it=>it.t==="routePt"&&it.x===cx&&it.y===cy&&
+   (it.no?patMatch(it,tr):true)&&fwd(c,p).includes(K(cx+it.dx,cy+it.dy)));
+ if(r){const exit=K(cx+r.dx,cy+r.dy);
+  pts[c]=(nb.get(c)||[]).indexOf(exit);return exit}
+ const base=pickBase(c,p);
+ if(base)return base;
+ const rest=(nb.get(c)||[]).filter(n=>n!==p&&!blk.has(c+">"+n));
+ return rest.length===1?rest[0]:null};
+let routeDown=null;
+cv.addEventListener("pointerdown",e=>{if(tool==="routePt")routeDown={x:e.clientX,y:e.clientY}});
+cv.addEventListener("pointerup",e=>{
+ if(tool!=="routePt"||!routeDown)return;
+ const moved=Math.hypot(e.clientX-routeDown.x,e.clientY-routeDown.y);routeDown=null;
+ if(moved>8)return;
+ const p=snap(e),l=nb.get(K(p.x,p.y));
+ if(!l||l.length<3){msg.textContent="進路設定はポイント（分岐点）をクリックしてください。";return}
+ push();
+ const meta=trainMeta();
+ const ex=items.find(it=>it.t==="routePt"&&it.x===p.x&&it.y===p.y&&
+   (meta.no?(it.no||"")===meta.no:!it.no));
+ const dirs=l.map(k=>{const[q,r]=P(k);return[Math.sign(q-p.x),Math.sign(r-p.y)]});
+ const arrow=d=>d[0]>0?"→":d[0]<0?"←":d[1]>0?"↓":"↑";
+ if(!ex){items.push({t:"routePt",x:p.x,y:p.y,dx:dirs[0][0],dy:dirs[0][1],...meta});
+  msg.textContent=(meta.no||"列車")+"はこのポイントで"+arrow(dirs[0])+"へ進みます。もう一度クリックで方向が変わります。"}
+ else{const i=dirs.findIndex(d=>d[0]===ex.dx&&d[1]===ex.dy)+1;
+  if(i>=dirs.length){items.splice(items.indexOf(ex),1);
+   msg.textContent="進路設定を解除しました（ポイントの向きに従います）。"}
+  else{ex.dx=dirs[i][0];ex.dy=dirs[i][1];Object.assign(ex,meta);
+   msg.textContent=(meta.no||"列車")+"はこのポイントで"+arrow(dirs[i])+"へ進みます。"}}
+ commit()});
+function drawRoutePts(){
+ items.forEach(it=>{
+  if(it.t!=="routePt")return;
+  const idx=items.filter(o=>o.t==="routePt"&&o.x===it.x&&o.y===it.y).indexOf(it);
+  const col=it.color||TYPE_COLORS[it.type]||"var(--ac)";
+  const a=Math.atan2(it.dy,it.dx)*180/Math.PI;
+  el("path",{d:"M13 0L-6 -7L-6 7Z",fill:col,stroke:"#fff","stroke-width":1,
+   transform:"translate("+it.x*G+","+(it.y*G-16-idx*15)+") rotate("+a+")"});
+  const t=el("text",{x:it.x*G,y:it.y*G-26-idx*15,"font-size":10,"font-weight":700,
+   "text-anchor":"middle",fill:col,stroke:"var(--bg)","stroke-width":3,"paint-order":"stroke"});
+  t.textContent=(it.no||"")+"進路"})}
+/* 通過待ち中は近くの信号を赤にする */
+function drawWaitSignals(){
+ trains.forEach(t=>{
+  if(!t.waitForNo||!(t.dwell>0))return;
+  const[tx,ty]=P(t.a);
+  items.forEach(it=>{
+   if(it.t!=="sig")return;
+   if(Math.hypot(it.x-tx,it.y-ty)>4)return;
+   el("circle",{cx:it.x*G,cy:it.y*G,r:9,fill:"none",stroke:"#e11d48","stroke-width":3});
+   const tx2=el("text",{x:it.x*G,y:it.y*G-13,"font-size":10,"font-weight":700,
+    "text-anchor":"middle",fill:"#e11d48",stroke:"var(--bg)","stroke-width":3,"paint-order":"stroke"});
+   tx2.textContent="停止"})})}
+const drawWithOps=draw;
+draw=function(){drawWithOps();drawRoutePts();drawWaitSignals()};
+/* 運転欄の整理 */
+(function organizeDrive(){
+ const side=document.querySelector(".side");
+ const h4=[...side.querySelectorAll("h4")].find(h=>h.textContent.trim()==="運転");
+ if(!h4)return;
+ const mk=(title)=>{
+  const d=document.createElement("div");d.className="driveGroup";
+  const t=document.createElement("div");t.textContent=title;
+  t.style.cssText="font-size:12px;font-weight:700;opacity:.75;margin:10px 0 4px";
+  d.appendChild(t);return d};
+ const lab=id=>{const e=$(id);return e?e.closest("label")||e:null};
+ const field=(label,html)=>{
+  const l=document.createElement("label");l.innerHTML=label+" "+html;return l};
+ const gTrain=mk("列車の設定"),gStn=mk("駅での扱い（停車位置標に記録）"),
+       gEnds=mk("始点・終点"),gRun=mk("実行");
+ ["trainNo","trainDest","trainType","trainColor","trainLen"]
+  .forEach(id=>{const e=lab(id);if(e)gTrain.appendChild(e)});
+ const presetF=field("編成プリセット",'<select id="consistPreset"><option value="">なし（長さで決める）</option><option value="tanki">単機回送</option><option value="juren">重連貨物</option><option value="mudo">ムド回送</option><option value="koki">コキ編成</option><option value="taki">タキ編成</option><option value="hoki">ホキ編成</option><option value="chiki">チキ編成</option><option value="shiki">シキ編成</option><option value="caboose">甲種輸送（車掌車付き）</option></select>');
+ const consistF=field("編成",'<input type="text" id="consist" placeholder="例: 機関車,コキx10,車掌車" style="width:11em">');
+ gTrain.append(presetF,consistF);
+ const PRESETS={tanki:["回送","機関車"],juren:["貨物","機関車,機関車,コキx10"],
+  mudo:["回送","機関車,ムド"],koki:["貨物","機関車,コキx12"],
+  taki:["貨物","機関車,タキx10"],hoki:["貨物","機関車,ホキx10"],
+  chiki:["貨物","機関車,チキx8"],shiki:["貨物","機関車,シキ"],
+  caboose:["貨物","機関車,客車x4,車掌車"]};
+ presetF.querySelector("select").onchange=e=>{const pr=PRESETS[e.target.value];if(!pr)return;
+  $("trainType").value=pr[0];$("consist").value=pr[1];
+  const c=parseConsist(pr[1]);if(c){$("trainLen").value=c.length;trainCars=c.length}
+  msg.textContent="編成を「"+pr[1]+"」にしました。始点を置いて走らせるか、ワープで出してください。"};
+ const modeF=field("扱い",'<select id="stopMode"><option value="stop">停車</option><option value="pass">通過</option><option value="wait">通過待ち（待避）</option><option value="turn">折り返し</option></select>');
+ const arrF=field("到着時刻",'<input type="time" id="arrTime">');
+ const platF=field("発着ホーム",'<input type="text" id="platSel" placeholder="例: 1" style="width:4em"> 番線');
+ const waitF=field("通過待ちの相手",'<input type="text" id="waitFor" placeholder="列車番号 例: 201M" style="width:7em">');
+ gStn.append(modeF);
+ const dwellL=lab("dwellMin");if(dwellL)gStn.appendChild(dwellL);
+ const depL=lab("depTime");if(depL)gStn.appendChild(depL);
+ gStn.append(arrF,platF,waitF);
+ const startF=field("走り始める時刻",'<input type="time" id="startTime">');
+ gEnds.appendChild(startF);
+ const patF=field("パターンダイヤ",'<input type="number" id="patInterval" min="1" max="120" placeholder="間隔" style="width:4em"> 分間隔 × <input type="number" id="patCount" min="1" max="20" placeholder="本数" style="width:4em"> 本');
+ gEnds.appendChild(patF);
+ const note=document.createElement("div");
+ note.textContent="始点・終点は上のツールで置きます。開始時刻は始点を置いたときに記録されます。パターンダイヤの間隔と本数を入れて始点を置くと、同じ行き先・種別の列車が間隔をあけて繰り返し出ます（列車番号は2ずつ増えます）。";
+ note.style.cssText="font-size:11px;opacity:.7;line-height:1.5";
+ gEnds.appendChild(note);
+ const runBtn=$("run");if(runBtn)gRun.appendChild(runBtn);
+ if(typeof addTrainBtn!=="undefined")gRun.appendChild(addTrainBtn);
+ const tt=$("ttBtn");if(tt)gRun.appendChild(tt);
+ const anchor=$("tDrive");
+ anchor.after(gTrain,gStn,gEnds,gRun);
+ /* 進路設定ツール */
+ const rb=document.createElement("button");
+ rb.textContent="進路設定 R";rb.dataset.k="routePt";
+ rb.title="ポイントをクリックして、その列車が進む方向を決める (R)";
+ rb.onclick=()=>setTool("routePt");
+ anchor.appendChild(rb);
+ document.addEventListener("keydown",e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  const tag=(e.target.tagName||"").toLowerCase();
+  if(tag==="input"||tag==="select"||tag==="textarea")return;
+  if(e.key.toLowerCase()==="r")setTool("routePt")});
+})();
+/* ワープ門：入ると対の門へ飛ぶ。環状線の接続などに */
+let gateFrom=null,gateDown=null;
+cv.addEventListener("pointerdown",e=>{if(tool==="warpGate")gateDown={x:e.clientX,y:e.clientY}});
+cv.addEventListener("pointerup",e=>{
+ if(tool!=="warpGate"||!gateDown)return;
+ const moved=Math.hypot(e.clientX-gateDown.x,e.clientY-gateDown.y);gateDown=null;
+ if(moved>8)return;
+ const p=snap(e);
+ if(!nb.has(K(p.x,p.y))){msg.textContent="ワープ門は線路の上に置いてください。";return}
+ const ex=items.findIndex(it=>it.t==="warpGate"&&it.x===p.x&&it.y===p.y);
+ if(ex>=0&&!gateFrom){push();items.splice(ex,1);commit();
+  msg.textContent="ワープ門を削除しました。";return}
+ if(!gateFrom){gateFrom=p;
+  msg.textContent="ワープ門の入口を決めました。出口になる線路をクリックしてください。";return}
+ push();
+ items.push({t:"warpGate",x:gateFrom.x,y:gateFrom.y,tx:p.x,ty:p.y});
+ items.push({t:"warpGate",x:p.x,y:p.y,tx:gateFrom.x,ty:gateFrom.y});
+ gateFrom=null;commit();
+ msg.textContent="ワープ門を置きました。列車が入ると対の門へ飛びます。"});
+function drawWarpGates(){
+ const gates=items.filter(it=>it.t==="warpGate");
+ const pairs=[];const seen=new Set();
+ gates.forEach(it=>{
+  const a=it.x+","+it.y,b=it.tx+","+it.ty;
+  const key=[a,b].sort().join("|");
+  if(!seen.has(key)){seen.add(key);pairs.push(key)}});
+ const cols=["#9333ea","#e11d48","#2563eb","#16a34a","#f59e0b","#0891b2"];
+ const drawnExit=new Set();
+ gates.forEach(it=>{
+  const a=it.x+","+it.y,b=it.tx+","+it.ty;
+  const key=[a,b].sort().join("|");
+  const n=pairs.indexOf(key)+1,col=cols[(n-1)%cols.length];
+  const x=it.x*G,y=it.y*G;
+  /* 入口：丸い破線＋「入」 */
+  el("circle",{cx:x,cy:y,r:11,fill:"var(--bg)","fill-opacity":.55,stroke:col,
+   "stroke-width":3,"stroke-dasharray":"5 4"});
+  const ti=el("text",{x:x,y:y+4,"font-size":11,"font-weight":700,
+   "text-anchor":"middle",fill:col});
+  ti.textContent="入";
+  const tl=el("text",{x:x,y:y-16,"font-size":10,"font-weight":700,
+   "text-anchor":"middle",fill:col,stroke:"var(--bg)","stroke-width":3,"paint-order":"stroke"});
+  tl.textContent="ワープ"+n+"入口";
+  /* 出口：四角＋「出」。対の入口が無い場所にも描く */
+  const ek=key+"@"+b;
+  if(!drawnExit.has(ek)){
+   drawnExit.add(ek);
+   const ex=it.tx*G,ey=it.ty*G;
+   el("rect",{x:ex-11,y:ey-11,width:22,height:22,rx:4,fill:"var(--bg)",
+    "fill-opacity":.55,stroke:col,"stroke-width":3});
+   const te=el("text",{x:ex,y:ey+4,"font-size":11,"font-weight":700,
+    "text-anchor":"middle",fill:col});
+   te.textContent="出";
+   const tel=el("text",{x:ex,y:ey-16,"font-size":10,"font-weight":700,
+    "text-anchor":"middle",fill:col,stroke:"var(--bg)","stroke-width":3,"paint-order":"stroke"});
+   tel.textContent="ワープ"+n+"出口"}})}
+const drawWithGates=draw;
+draw=function(){drawWithGates();drawWarpGates()};
+(function(){
+ const b=document.createElement("button");
+ b.textContent="ワープ門";b.dataset.k="warpGate";
+ b.title="線路を2か所クリックして対の門を置く。列車が入ると飛ぶ";
+ b.onclick=()=>setTool("warpGate");
+ $("tDrive").appendChild(b)})();
+/* 環状線サンプル：複線・ワープ・追い越し・通過待ち・折り返し */
+const loopBtn=document.createElement("button");
+loopBtn.textContent="環状線サンプル（複線・追い越し）";
+simpleBtn.after(loopBtn);
+loopBtn.onclick=()=>{
+ const L=(x1,y1,x2,y2)=>({t:"line",x1,y1,x2,y2});
+ const its=[];
+ /* 外回り（時計回り）。下辺はワープでつなぐ */
+ its.push(L(6,4,34,4),L(34,4,36,6),L(36,6,36,14),L(36,14,34,16),L(34,16,28,16),L(24,16,6,16),L(6,16,4,14),L(4,14,4,6),L(4,6,6,4));
+ its.push({t:"warpGate",x:28,y:16,tx:24,ty:16,dx:-1,dy:0});
+ /* 内回り（反時計回り） */
+ its.push(L(8,6,32,6),L(32,6,34,8),L(34,8,34,12),L(34,12,32,14),L(32,14,8,14),L(8,14,6,12),L(6,12,6,8),L(6,8,8,6));
+ /* うみ駅の渡り線：折り返し列車が内回りから外回りへ移る */
+ its.push(L(16,14,14,16));
+ /* 待避線（上辺） */
+ its.push(L(14,4,16,2),L(16,2,28,2),L(28,2,30,4));
+ /* 駅 */
+ const stn=(s,x1,y1,x2,y2)=>its.push({t:"stn",x1,y1,x2,y2,s});
+ stn("あおば",8,1,13,7);stn("もり",15,1,29,7);stn("さくら",33,8,37,12);
+ stn("うみ",16,13,24,17);stn("やま",3,8,7,12);
+ const plat=(x1,y1,x2,y2)=>its.push({t:"plat",x1,y1,x2,y2,w:"a"});
+ plat(9,5,13,5);plat(17,3,27,3);plat(35,8,35,12);plat(17,15,23,15);plat(5,8,5,12);
+ [[13,4],[26,2],[17,14],[15,16],[35,12],[5,12]].forEach(([x,y])=>its.push({t:"sig",x,y}));
+ const M=(no,type,dest)=>({no,type,dest,color:null});
+ const local=M("101M","普通","環状"),rapid=M("201M","快速","環状"),
+       turn=M("301M","普通","うみ"),rapid2=M("401M","快速","環状");
+ const addStop=(x,y,meta,o)=>its.push({t:"stop",x,y,cars:4,dwell:8,mode:"stop",plat:"1",...meta,...o});
+ /* 101M 普通・外回り：各駅停車、もりで通過待ち */
+ addStop(13,4,local,{arr:"05:03",dep:"05:04"});
+ addStop(27,2,local,{mode:"wait",waitFor:"201M",plat:"2",arr:"05:07",dep:"05:12",dwell:20});
+ addStop(36,12,local,{d:3,dx:0,dy:1,arr:"05:16",dep:"05:17"});
+ addStop(16,16,local,{d:2,dx:-1,dy:0,arr:"05:22",dep:"05:23"});
+ addStop(4,8,local,{d:4,dx:0,dy:-1,arr:"05:27",dep:"05:28"});
+ /* 201M 快速・外回り：もりを通過して追い越す */
+ addStop(13,4,rapid,{mode:"pass",arr:"05:06",dep:"05:06"});
+ addStop(22,4,rapid,{mode:"pass",arr:"05:09",dep:"05:09"});
+ addStop(36,12,rapid,{d:3,dx:0,dy:1,arr:"05:13",dep:"05:14"});
+ addStop(16,16,rapid,{mode:"pass",d:2,dx:-1,dy:0,arr:"05:18",dep:"05:18"});
+ /* 301M 普通・内回り：うみで折り返し */
+ addStop(20,14,turn,{mode:"turn",d:1,dx:1,dy:0,plat:"2",arr:"05:08",dep:"05:10",dwell:15});
+ addStop(34,10,turn,{d:4,dx:0,dy:-1,plat:"2",arr:"05:15",dep:"05:16"});
+ addStop(10,6,turn,{d:2,dx:-1,dy:0,plat:"2",arr:"05:20",dep:"05:21"});
+ /* 折り返し後は渡り線で外回りへ移り、外回りの向きで走る */
+ addStop(4,8,turn,{d:4,dx:0,dy:-1,arr:"05:26",dep:"05:27"});
+ addStop(13,4,turn,{arr:"05:31",dep:"05:32"});
+ addStop(36,12,turn,{d:3,dx:0,dy:1,arr:"05:38",dep:"05:39"});
+ addStop(16,16,turn,{d:2,dx:-1,dy:0,arr:"05:44",dep:"05:45"});
+ /* 401M 快速・内回り：通過多め */
+ addStop(20,14,rapid2,{mode:"pass",d:1,dx:1,dy:0,plat:"2",arr:"05:05",dep:"05:05"});
+ addStop(34,10,rapid2,{d:4,dx:0,dy:-1,plat:"2",arr:"05:09",dep:"05:10"});
+ addStop(10,6,rapid2,{mode:"pass",d:2,dx:-1,dy:0,plat:"2",arr:"05:14",dep:"05:14"});
+ /* ポイントの進路：101Mは待避線へ、201Mは本線まっすぐ */
+ its.push({t:"routePt",x:14,y:4,dx:1,dy:-1,...local});
+ its.push({t:"routePt",x:28,y:2,dx:1,dy:1,...local});
+ its.push({t:"routePt",x:14,y:4,dx:1,dy:0,...rapid});
+ its.push({t:"routePt",x:16,y:14,dx:-1,dy:1,...turn});
+ its.push({t:"routePt",x:16,y:14,dx:1,dy:0,...rapid2});
+ /* 始点（開始時刻つき） */
+ its.push({t:"startPt",x:8,y:4,d:0,cars:4,startTime:"05:00",...local});
+ its.push({t:"startPt",x:6,y:4,d:0,cars:4,startTime:"05:02",...rapid});
+ its.push({t:"startPt",x:12,y:14,d:0,cars:4,startTime:"05:00",...turn});
+ its.push({t:"startPt",x:14,y:6,d:1,cars:4,startTime:"05:03",...rapid2});
+ saveR();stop();
+ routes.push({id:nid++,name:"環状線（サンプル）",items:its,start:null,pts:{}});
+ switchRoute(routes.length-1);
+ ls("s","haisen-auto",data());fitZoom();
+ msg.textContent="環状線を表示しました。「▶ 走らせる」で4編成が同時に走ります。101Mはもり駅の待避線で201M快速を通過待ちし、下辺はワープでつながっています。301Mはうみ駅で折り返します。"};
+/* 単線サンプル：列車交換と追い越し */
+const singleBtn=document.createElement("button");
+singleBtn.textContent="単線サンプル（列車交換・追い越し）";
+loopBtn.after(singleBtn);
+singleBtn.onclick=()=>{
+ const L=(x1,y1,x2,y2)=>({t:"line",x1,y1,x2,y2});
+ const its=[];
+ /* 単線本線 */
+ its.push(L(2,10,54,10));
+ /* さくら駅の待避線（上）とうみ駅の交換線（下） */
+ its.push(L(22,10,24,8),L(24,8,34,8),L(34,8,36,10));
+ its.push(L(38,10,40,12),L(40,12,50,12),L(50,12,52,10));
+ const stn=(s,x1,y1,x2,y2)=>its.push({t:"stn",x1,y1,x2,y2,s});
+ stn("あおば",4,8,10,12);stn("さくら",20,6,36,12);stn("うみ",38,8,53,14);
+ const plat=(x1,y1,x2,y2)=>its.push({t:"plat",x1,y1,x2,y2,w:"a"});
+ plat(5,11,9,11);plat(24,9,34,9);plat(40,11,50,11);
+ /* 信号はポイントの手前 */
+ [[21,10],[33,8],[53,10],[41,12]].forEach(([x,y])=>its.push({t:"sig",x,y}));
+ const M=(no,type,dest)=>({no,type,dest,color:null});
+ const local=M("101M","普通","うみ"),rapid=M("201M","快速","うみ"),
+       west=M("102M","普通","あおば");
+ /* dwellは発車時刻より短くし、実際の到着・発車が時刻表どおりになるようにする */
+ const addStop=(x,y,meta,o)=>its.push({t:"stop",x,y,cars:4,dwell:1,mode:"stop",plat:"1",...meta,...o});
+ /* 101M 普通・東行き：さくら待避線で201Mに追い越される */
+ addStop(9,10,local,{arr:"05:01",dep:"05:03"});
+ addStop(32,8,local,{mode:"wait",waitFor:"201M",plat:"2",arr:"05:11",dep:"05:16",dwell:4});
+ addStop(48,10,local,{arr:"05:22",dep:"05:23",dwell:0.5});
+ /* 201M 快速・東行き：さくら本線を通過して追い越す */
+ addStop(9,10,rapid,{mode:"pass",arr:"05:06",dep:"05:06"});
+ addStop(30,10,rapid,{mode:"pass",arr:"05:13",dep:"05:13"});
+ addStop(48,10,rapid,{arr:"05:19",dep:"05:20"});
+ /* 102M 普通・西行き：うみ交換線で東行き2本と列車交換 */
+ addStop(44,12,west,{mode:"wait",waitFor:"101M",d:2,dx:-1,dy:0,plat:"2",arr:"05:03",dep:"05:24",dwell:20});
+ addStop(30,10,west,{d:2,dx:-1,dy:0,arr:"05:29",dep:"05:30",dwell:0.5});
+ addStop(7,10,west,{d:2,dx:-1,dy:0,arr:"05:38",dep:"05:39",dwell:0.25});
+ /* ポイントの進路 */
+ its.push({t:"routePt",x:22,y:10,dx:1,dy:-1,...local});
+ its.push({t:"routePt",x:34,y:8,dx:1,dy:1,...local});
+ its.push({t:"routePt",x:38,y:10,dx:1,dy:0,...local});
+ its.push({t:"routePt",x:22,y:10,dx:1,dy:0,...rapid});
+ its.push({t:"routePt",x:38,y:10,dx:1,dy:0,...rapid});
+ its.push({t:"routePt",x:52,y:10,dx:-1,dy:1,...west});
+ its.push({t:"routePt",x:40,y:12,dx:-1,dy:-1,...west});
+ its.push({t:"routePt",x:36,y:10,dx:-1,dy:0,...west});
+ its.push({t:"routePt",x:22,y:10,dx:-1,dy:0,...west});
+ /* 始点・終点 */
+ its.push({t:"startPt",x:6,y:10,d:0,cars:4,startTime:"05:00",...local});
+ its.push({t:"startPt",x:3,y:10,d:0,cars:4,startTime:"05:03",...rapid});
+ its.push({t:"startPt",x:53,y:10,d:1,cars:4,startTime:"05:00",...west});
+ its.push({t:"endPt",x:54,y:10,cars:4,...local});
+ its.push({t:"endPt",x:54,y:10,cars:4,...rapid});
+ its.push({t:"endPt",x:2,y:10,cars:4,...west});
+ saveR();stop();
+ routes.push({id:nid++,name:"単線（サンプル）",items:its,start:null,pts:{}});
+ switchRoute(routes.length-1);
+ ls("s","haisen-auto",data());fitZoom();
+ msg.textContent="単線サンプルを表示しました。「▶ 走らせる」で3編成が走ります。101Mはさくら駅の待避線で201M快速に追い越され、102Mはうみ駅の交換線で東行きと列車交換します。信号はポイントの手前にあります。"};
+/* 貨物サンプル：重連・タキ・単機・ムド・チキと快速の追い越し */
+const freightBtn=document.createElement("button");
+freightBtn.textContent="貨物サンプル（重連・ムド・単機）";
+singleBtn.after(freightBtn);
+freightBtn.onclick=()=>{
+ const L=(x1,y1,x2,y2)=>({t:"line",x1,y1,x2,y2});
+ const its=[];
+ /* 複線：上り（東行き）y=10、下り（西行き）y=13 */
+ its.push(L(2,10,58,10),L(2,13,58,13));
+ /* 中継駅の待避線（上） */
+ its.push(L(20,10,23,7),L(23,7,37,7),L(37,7,40,10));
+ /* 貨物ヤードの側線（下、留置線） */
+ its.push(L(8,16,24,16),L(8,18,24,18),L(44,16,56,16));
+ const stn=(s,x1,y1,x2,y2)=>its.push({t:"stn",x1,y1,x2,y2,s});
+ stn("貨物ターミナル",2,5,16,19);stn("中継",20,5,40,15);stn("うみ貨物",44,8,57,17);
+ const plat=(x1,y1,x2,y2)=>its.push({t:"plat",x1,y1,x2,y2,w:"a"});
+ plat(23,9,37,9);plat(24,12,36,12);
+ [[19,10],[36,7]].forEach(([x,y])=>its.push({t:"sig",x,y}));
+ const M=(no,type,dest,consist)=>({no,type,dest,color:null,consist});
+ const heavy=M("8051レ","貨物","うみ貨物","機関車,機関車,コキx10");
+ const rapid=M("201M","快速","うみ",null);
+ const mudo=M("単8053レ","回送","機関区","機関車,ムド");
+ const taki=M("8052レ","貨物","貨物ターミナル","機関車,タキx10");
+ const tanki=M("単8054レ","回送","機関区","機関車");
+ const chiki=M("工8056レ","貨物","貨物ターミナル","機関車,チキx6,ホキx2,シキ");
+ const kou=M("9863レ","貨物","うみ貨物","機関車,客車x4,車掌車");
+ const addStop=(x,y,meta,cars,o)=>its.push({t:"stop",x,y,cars,dwell:1,mode:"stop",plat:"1",...meta,...o});
+ /* 8051レ 重連コキ・東行き：中継待避線で快速に追い越される */
+ addStop(35,7,heavy,12,{mode:"wait",waitFor:"201M",plat:"2",arr:"05:10",dep:"05:17",dwell:4});
+ addStop(54,10,heavy,12,{arr:"05:25",dep:"05:26",dwell:0.5});
+ /* 201M 快速・東行き */
+ addStop(30,10,rapid,4,{mode:"pass",arr:"05:14",dep:"05:14"});
+ addStop(54,10,rapid,4,{arr:"05:22",dep:"05:23",dwell:0.5});
+ /* ムド回送・東行き */
+ addStop(54,10,mudo,2,{arr:"05:31",dep:"05:32",dwell:0.5});
+ /* 8052レ タキ・西行き */
+ addStop(26,13,taki,11,{d:2,dx:-1,dy:0,arr:"05:10",dep:"05:11",dwell:0.5});
+ /* 単機回送・西行き */
+ addStop(26,13,tanki,1,{mode:"pass",d:2,dx:-1,dy:0,arr:"05:18",dep:"05:18"});
+ /* 工8056レ チキ・ホキ・シキ・西行き */
+ addStop(26,13,chiki,10,{d:2,dx:-1,dy:0,arr:"05:25",dep:"05:26",dwell:0.5});
+ /* 9863レ 甲種輸送・東行き：新製車両＋車掌車 */
+ addStop(30,10,kou,6,{mode:"pass",arr:"05:30",dep:"05:30"});
+ addStop(54,10,kou,6,{arr:"05:38",dep:"05:39",dwell:0.5});
+ /* ポイントの進路 */
+ its.push({t:"routePt",x:20,y:10,dx:1,dy:-1,...heavy});
+ its.push({t:"routePt",x:37,y:7,dx:1,dy:1,...heavy});
+ its.push({t:"routePt",x:20,y:10,dx:1,dy:0,...rapid});
+ its.push({t:"routePt",x:20,y:10,dx:1,dy:0,...mudo});
+ its.push({t:"routePt",x:20,y:10,dx:1,dy:0,...kou});
+ /* 始点・終点 */
+ its.push({t:"startPt",x:6,y:10,d:0,cars:12,startTime:"05:00",...heavy});
+ its.push({t:"startPt",x:3,y:10,d:0,cars:4,startTime:"05:05",...rapid});
+ its.push({t:"startPt",x:3,y:10,d:0,cars:2,startTime:"05:13",...mudo});
+ its.push({t:"startPt",x:56,y:13,d:1,cars:11,startTime:"05:00",...taki});
+ its.push({t:"startPt",x:56,y:13,d:1,cars:1,startTime:"05:08",...tanki});
+ its.push({t:"startPt",x:56,y:13,d:1,cars:10,startTime:"05:15",...chiki});
+ its.push({t:"startPt",x:3,y:10,d:0,cars:6,startTime:"05:21",...kou});
+ its.push({t:"endPt",x:58,y:10,cars:12,...heavy});
+ its.push({t:"endPt",x:58,y:10,cars:4,...rapid});
+ its.push({t:"endPt",x:58,y:10,cars:2,...mudo});
+ its.push({t:"endPt",x:2,y:13,cars:11,...taki});
+ its.push({t:"endPt",x:2,y:13,cars:1,...tanki});
+ its.push({t:"endPt",x:2,y:13,cars:10,...chiki});
+ its.push({t:"endPt",x:58,y:10,cars:6,...kou});
+ saveR();stop();
+ routes.push({id:nid++,name:"貨物（サンプル）",items:its,start:null,pts:{}});
+ switchRoute(routes.length-1);
+ ls("s","haisen-auto",data());fitZoom();
+ msg.textContent="貨物サンプルを表示しました。「▶ 走らせる」で7編成が走ります。8051レ重連コキは中継駅の待避線で201M快速に追い越され、西行きはタキ編成・単機回送・チキ／ホキ／シキ編成、東行きはムド回送と、車掌車付きの9863レ甲種輸送です。"};
+/* パターンダイヤサンプル：普通10分間隔・快速20分間隔 */
+const patBtn=document.createElement("button");
+patBtn.textContent="パターンダイヤサンプル";
+freightBtn.after(patBtn);
+patBtn.onclick=()=>{
+ const L=(x1,y1,x2,y2)=>({t:"line",x1,y1,x2,y2});
+ const its=[L(2,10,58,10),L(2,13,58,13)];
+ /* さくら駅の待避線（上）と、折り返し用の渡り線 */
+ its.push(L(25,10,28,7),L(28,7,36,7),L(36,7,39,10));
+ /* 折り返し用の引き込み線（西側）と、東行き線への渡り線 */
+ its.push(L(23,13,20,10),L(20,10,17,7),L(17,7,10,7));
+ its.push({t:"bump",x:10,y:7});
+ const stn=(nm,x1,x2)=>{its.push({t:"stn",x1,y1:5,x2,y2:15,s:nm})};
+ stn("あおば",3,13);stn("さくら",25,47);stn("うみ",49,58);
+ const plat=(x1,y,x2)=>its.push({t:"plat",x1,y1:y,x2,y2:y,w:"a"});
+ plat(4,11,12);plat(4,12,12);
+ plat(28,8,35);plat(26,11,34);plat(26,12,34);
+ plat(50,11,57);plat(50,12,57);
+ [[23,9],[34,6],[18,9],[25,14],[20,14]].forEach(([x,y])=>its.push({t:"sig",x,y}));
+ const M=(no,type,dest)=>({no,type,dest,color:null,consist:null,pat:no});
+ const east=M("101M","普通","うみ"),west=M("102M","普通","あおば"),
+       rapid=M("201M","快速","うみ"),turn=M("111M","普通","さくら");
+ const addStop=(x,y,meta,o)=>its.push({t:"stop",x,y,cars:4,dwell:0.5,mode:"stop",plat:"1",...meta,...o});
+ /* 東行き普通：10分間隔3本、さくら待避線（2番線）で通過待ち */
+ addStop(35,7,east,{mode:"wait",waitFor:"201M",d:1,dx:1,dy:0,plat:"2",arr:"05:06",dep:"05:10",dwell:2});
+ addStop(55,10,east,{d:1,dx:1,dy:0,arr:"05:14",dep:"05:15"});
+ /* 東行き快速：10分間隔3本、さくら本線（1番線）通過で普通を追い越す */
+ addStop(34,10,rapid,{mode:"pass",d:1,dx:1,dy:0,arr:"05:08",dep:"05:08"});
+ addStop(55,10,rapid,{d:1,dx:1,dy:0,arr:"05:12",dep:"05:13"});
+ /* さくら折り返し普通：10分間隔3本、渡り線で西行き線へ移って折り返す */
+ addStop(26,13,turn,{d:2,dx:-1,dy:0,plat:"3",arr:"05:14",dep:"05:15",
+   destAfter:"",typeAfter:"回送"});
+ addStop(12,7,turn,{mode:"turn",d:2,dx:-1,dy:0,plat:"",arr:"05:19",dep:"05:21",dwell:2,
+   dest:"",type:"回送"});
+ addStop(34,10,turn,{d:1,dx:1,dy:0,plat:"1",arr:"05:25",dep:"05:26",
+   dest:"うみ",destAfter:"うみ",typeAfter:"普通"});
+ addStop(55,10,turn,{d:1,dx:1,dy:0,plat:"1",arr:"05:30",dep:"05:31",dest:"うみ"});
+ /* 西行き普通：10分間隔3本 */
+ addStop(26,13,west,{d:2,dx:-1,dy:0,plat:"3",arr:"05:09",dep:"05:10"});
+ addStop(5,13,west,{d:2,dx:-1,dy:0,plat:"3",arr:"05:14",dep:"05:15"});
+ /* ポイントの進路 */
+ its.push({t:"routePt",x:25,y:10,dx:1,dy:-1,...east});
+ its.push({t:"routePt",x:36,y:7,dx:1,dy:1,...east});
+ its.push({t:"routePt",x:25,y:10,dx:1,dy:0,...rapid});
+ its.push({t:"routePt",x:38,y:10,dx:1,dy:0,...rapid});
+ its.push({t:"routePt",x:23,y:13,dx:-1,dy:-1,...turn});
+ its.push({t:"routePt",x:20,y:10,dx:-1,dy:-1,...turn});
+ its.push({t:"routePt",x:20,y:10,dx:1,dy:0,...turn});
+ its.push({t:"routePt",x:20,y:10,dx:1,dy:0,...east});
+ its.push({t:"routePt",x:20,y:10,dx:1,dy:0,...rapid});
+ its.push({t:"routePt",x:39,y:10,dx:1,dy:0,...east});
+ its.push({t:"routePt",x:39,y:10,dx:1,dy:0,...rapid});
+ its.push({t:"routePt",x:25,y:10,dx:1,dy:0,...turn});
+ its.push({t:"routePt",x:39,y:10,dx:1,dy:0,...turn});
+ its.push({t:"routePt",x:23,y:13,dx:-1,dy:0,...west});
+ for(let i=0;i<3;i++)
+  its.push({t:"startPt",x:3,y:10,d:0,cars:4,patOff:i*10,
+   startTime:addMinutes("05:00",i*10),...east,no:bumpNo("101M",i*2)});
+ for(let i=0;i<3;i++)
+  its.push({t:"startPt",x:3,y:10,d:0,cars:4,patOff:i*10,
+   startTime:addMinutes("05:03",i*10),...rapid,no:bumpNo("201M",i*2)});
+ for(let i=0;i<3;i++)
+  its.push({t:"startPt",x:57,y:13,d:1,cars:4,patOff:i*10,
+   startTime:addMinutes("05:09",i*10),...turn,no:bumpNo("111M",i*2)});
+ for(let i=0;i<3;i++)
+  its.push({t:"startPt",x:57,y:13,d:1,cars:4,patOff:i*10,
+   startTime:addMinutes("05:04",i*10),...west,no:bumpNo("102M",i*2)});
+ its.push({t:"endPt",x:58,y:10,cars:4,...east});
+ its.push({t:"endPt",x:58,y:10,cars:4,...rapid});
+ its.push({t:"endPt",x:2,y:13,cars:4,...west});
+ its.push({t:"endPt",x:58,y:10,cars:4,...turn});
+ saveR();stop();
+ routes.push({id:nid++,name:"パターンダイヤ（サンプル）",items:its,start:null,pts:{}});
+ switchRoute(routes.length-1);
+ ls("s","haisen-auto",data());fitZoom();
+ msg.textContent="パターンダイヤサンプルを表示しました。「▶ 走らせる」で、東行き普通（うみ行）が10分間隔で4本さくら駅の待避線で通過待ちし、快速（10分間隔3本）に追い越されます。さくら折り返しの列車（10分間隔3本）はさくら駅行きでさくら駅に止まり、回送に変わって引き込み線に入り、さくら駅に戻るとうみ駅行きに変わって、西行き普通（あおば行）は10分間隔で4本走ります。"};
+/* スマホの画面移動を確実にする：
+   ・移動ツールのドラッグは window でも追う（指がキャンバス外へ出ても止まらない）
+   ・Touch Events でも動くようにする（Pointer Events が効かない環境向け）
+   ・二本指はピンチズームしながら中点の移動で画面も動く */
+(function(){
+ let panTouch=null;
+ const startPan=(x,y)=>{panTouch={x,y,l:sc.scrollLeft,t:sc.scrollTop}};
+ const movePan=(x,y)=>{if(!panTouch)return;
+  sc.scrollLeft=panTouch.l-(x-panTouch.x);
+  sc.scrollTop=panTouch.t-(y-panTouch.y)};
+ cv.addEventListener("pointerdown",e=>{
+  if(tool==="pan"&&e.isPrimary!==false)startPan(e.clientX,e.clientY)});
+ window.addEventListener("pointermove",e=>{if(panTouch&&!pinchOn)movePan(e.clientX,e.clientY)});
+ ["pointerup","pointercancel"].forEach(t=>
+  window.addEventListener(t,()=>{panTouch=null}));
+ cv.addEventListener("touchstart",e=>{
+  if(tool==="pan"&&e.touches.length===1){
+   startPan(e.touches[0].clientX,e.touches[0].clientY)}},{passive:true});
+ cv.addEventListener("touchmove",e=>{
+  if(tool==="pan"&&e.touches.length===1&&panTouch){
+   e.preventDefault();
+   movePan(e.touches[0].clientX,e.touches[0].clientY)}},{passive:false});
+ ["touchend","touchcancel"].forEach(t=>
+  cv.addEventListener(t,()=>{panTouch=null}));
+ /* 二本指ドラッグで画面移動（ピンチズームと同時） */
+ let pinchMid=null;
+ cv.addEventListener("pointermove",e=>{
+  if(!pinchOn||pinchPtrs.size<2){pinchMid=null;return}
+  const[a,b]=[...pinchPtrs.values()];
+  const mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+  if(pinchMid){
+   sc.scrollLeft-=mid.x-pinchMid.x;
+   sc.scrollTop-=mid.y-pinchMid.y}
+  pinchMid=mid});
+ ["pointerup","pointercancel"].forEach(t=>
+  cv.addEventListener(t,()=>{pinchMid=null}));
+})();
+/* スマホ操作の安定化：
+   ・画面端の引っ張り・長押しメニュー・文字選択で操作が乱れないようにする
+   ・指が離れた／キャンセルされたら、ドラッグ途中の状態を全部片付ける
+   ・二本目が触れたら一本指の操作を確実に中止する */
+(function(){
+ const st=document.createElement("style");
+ st.textContent="html,body{overscroll-behavior:none}"
+  +"#sc{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}"
+  +"#cv{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}"
+  +".side{-webkit-overflow-scrolling:touch;overscroll-behavior:contain}";
+ document.head.appendChild(st);
+ cv.addEventListener("contextmenu",e=>e.preventDefault());
+ const clearDrags=()=>{
+  panSt=null;eraseOn=false;st0=null;dragFrom=null;mv=null;
+  platDown=null;stnDown=null;bansenDown=null;stopDown=null;
+  bridgeDown=null;warpDown=null;startDown=null;endDown=null;
+  routeDown=null;gateDown=null;
+  clearTimeout(bansenTimer);bansenPos=null};
+ window.addEventListener("pointercancel",e=>{
+  pinchPtrs.delete(e.pointerId);
+  if(pinchPtrs.size<2){pinchOn=false;pinchDist=0}
+  clearDrags();draw()});
+ window.addEventListener("pointerup",e=>{
+  pinchPtrs.delete(e.pointerId);
+  if(pinchPtrs.size<2){pinchOn=false;pinchDist=0}});
+ cv.addEventListener("pointerdown",e=>{
+  if(pinchPtrs.size>=2)clearDrags()});
+ document.addEventListener("visibilitychange",()=>{
+  if(document.hidden){pinchPtrs.clear();pinchOn=false;pinchDist=0;clearDrags()}});
+})();
+/* サンプルをセーブ欄から独立した「サンプル」欄にまとめる（折りたたみ対象） */
+(function(){
+ const side=document.querySelector(".side");
+ const dispH=[...side.querySelectorAll("h4")].find(h=>h.textContent.trim()==="表示");
+ const h=document.createElement("h4");h.textContent="サンプル";
+ side.insertBefore(h,dispH);
+ [$("sample"),simpleBtn,loopBtn,singleBtn,freightBtn,patBtn,haisenTutBtn].forEach(b=>{
+  if(b)side.insertBefore(b,dispH)});
+})();
+/* 左欄の各セクションを折りたためるようにする */
+const foldState=JSON.parse(ls("g","haisen-fold")||"{}");
+document.querySelectorAll(".side h4").forEach(h=>{
+ const name=h.textContent.trim();
+ const body=[];let n=h.nextElementSibling;
+ while(n&&n.tagName!=="H4"){body.push(n);n=n.nextElementSibling}
+ h.style.cursor="pointer";h.style.userSelect="none";
+ h.title="クリックで折りたたみ／展開";
+ const arrow=document.createElement("span");arrow.style.float="right";
+ h.appendChild(arrow);
+ const apply=()=>{const f=!!foldState[name];
+  body.forEach(el=>el.style.display=f?"none":"");
+  arrow.textContent=f?"▸":"▾"};
+ h.onclick=()=>{foldState[name]=!foldState[name];
+  ls("s","haisen-fold",JSON.stringify(foldState));apply()};
+ h._unfold=()=>{if(foldState[name]){foldState[name]=false;
+  ls("s","haisen-fold",JSON.stringify(foldState));apply()}};
+ apply()});
+const _tutShowFold=tutShow;
+tutShow=function(){_tutShowFold();
+ const st=TUT[tutI];if(!st||!st.target)return;
+ const t=document.querySelector(st.target);if(!t)return;
+ /* ボタンは欄の中のdivに入っているので、親をたどりながら見出しを探す */
+ let node=t;
+ while(node&&node.tagName!=="BODY"){
+  let n=node.previousElementSibling;
+  while(n){if(n.tagName==="H4"){if(n._unfold)n._unfold();return}
+   n=n.previousElementSibling}
+  node=node.parentElement}};
+/* 点アイテム（信号機・停車位置など）の複製は線路に沿ってずらす。
+   斜めにずらすと停車位置が線路から外れて効かなくなるため */
+const TRACK_PTS=["stop","startPt","endPt","bump","link","bridge"];
+const PT_NAMES={sig:"信号機",stop:"停車位置",startPt:"始点",endPt:"終点",
+ bump:"行き止まり",link:"他路線への印",bridge:"立体交差",text:"文字"};
+function ptDir(it){
+ if(it.t==="stop"&&(it.dx||it.dy))return[it.dx||0,it.dy||0];
+ const ns=nb.get(K(it.x,it.y))||[];
+ if(ns.length){const[qx,qy]=P(ns[it.t==="startPt"?(it.d||0)%ns.length:0]);
+  return[Math.sign(qx-it.x),Math.sign(qy-it.y)]}
+ let best=null;
+ items.forEach(sg=>{if(sg.t!=="line")return;
+  const vx=sg.x2-sg.x1,vy=sg.y2-sg.y1,L2=vx*vx+vy*vy;if(!L2)return;
+  let u=((it.x-sg.x1)*vx+(it.y-sg.y1)*vy)/L2;u=Math.max(0,Math.min(1,u));
+  const d=Math.hypot(it.x-(sg.x1+vx*u),it.y-(sg.y1+vy*u));
+  if(!best||d<best.d)best={d,v:[Math.sign(vx),Math.sign(vy)]}});
+ return best?best.v:[1,0]}
+function isCrossing(x,y){
+ const axes=new Set((nb.get(K(x,y))||[]).map(k=>{const[q,r]=P(k),
+  dx=Math.sign(q-x),dy=Math.sign(r-y);
+  return dy===0?"h":dx===0?"v":dx===dy?"d1":"d2"}));
+ return axes.size>=2}
+function dupShift(a,step){
+ if(!a.length||!a.every(it=>it.x!==undefined)){clampShift(a,step,step);return}
+ const v=ptDir(a.find(it=>TRACK_PTS.includes(it.t))||a[0]);
+ const cands=[v,[-v[0],-v[1]],[-v[1],v[0]],[v[1],-v[0]],[1,0],[0,1],[-1,0],[0,-1]]
+  .filter((c,i,arr)=>arr.findIndex(o=>o[0]===c[0]&&o[1]===c[1])===i);
+ for(let st=step;st>=1;st--)for(const[dx,dy]of cands){
+  const ok=a.every(it=>{const nx=it.x+dx*st,ny=it.y+dy*st;
+   if(nx<0||nx>W||ny<0||ny>H)return false;
+   if(it.t==="bridge")return isCrossing(nx,ny);
+   return!(TRACK_PTS.includes(it.t)&&nb.has(K(it.x,it.y))&&!nb.has(K(nx,ny)))});
+  if(ok){a.forEach(it=>{it.x+=dx*st;it.y+=dy*st});return}}
+ if(!a.some(it=>it.t==="bridge"))clampShift(a,step,0)}
+/* 列車を選択して止め、ドラッグで移動 */
+let dragTrain=null;
+function trainAt(p){
+ for(const t of trains){
+  const nodes=[t.b,t.a,...(t.path||[])];
+  for(const n of nodes){if(!n)continue;const[qx,qy]=P(n);
+   if(Math.hypot(qx-p.x,qy-p.y)<0.8)return t}}
+ return null}
+function placeTrain(t,node){
+ const ns=nb.get(node)||[];if(!ns.length)return;
+ const[ax,ay]=P(t.a),[bx,by]=P(t.b),hx=bx-ax,hy=by-ay;
+ let best=ns[0],bs=-1e9;
+ const[px,py]=P(node);
+ for(const n of ns){const[qx,qy]=P(n);
+  const sc=(qx-px)*hx+(qy-py)*hy;if(sc>bs){bs=sc;best=n}}
+ t.a=node;t.b=best;t.t=0;t.dwell=0;t.path=[];t.lastA=node;t.lastStop=null;t.waiting=false;
+ let cur=node,prev=best;
+ for(let i=0;i<(t.cars||4)+2;i++){
+  const ns2=(nb.get(cur)||[]).filter(n=>n!==prev);
+  if(!ns2.length)break;
+  const back=ns2.find(n=>{const[qx,qy]=P(n),[cx,cy]=P(cur);
+   return Math.sign(qx-cx)===-Math.sign(hx)&&Math.sign(qy-cy)===-Math.sign(hy)})||ns2[0];
+  t.path.push(back);prev=cur;cur=back}
+ tr=t;draw()}
+/* 選択して止めた列車に黄色い枠を付ける */
+const drawWithHeld=draw;
+draw=function(){drawWithHeld();
+ trains.forEach(t=>{if(!t.held)return;
+  const[ax,ay]=P(t.a),[bx,by]=P(t.b);
+  const hx=(ax+(bx-ax)*t.t)*G,hy=(ay+(by-ay)*t.t)*G;
+  el("rect",{x:hx-21,y:hy-15,width:42,height:30,rx:6,fill:"none",
+   stroke:"#f5c400","stroke-width":3,"stroke-dasharray":"6 4"})})};
+cv.addEventListener("pointerdown",e=>{
+ if(tool!=="sel"||e.isPrimary===false||pinchOn)return;
+ const t=trainAt(rawSnap(e));if(!t)return;
+ e.stopPropagation();e.preventDefault();
+ dragTrain={t,wasHeld:!!t.held,moved:false,node:t.a};
+ t.held=true;tr=t;draw();
+ msg.textContent="列車を選択して停止しました。ドラッグで移動、もう一度クリックで発車します。";
+ try{cv.setPointerCapture(e.pointerId)}catch(_){}
+},{capture:true});
+cv.addEventListener("pointermove",e=>{
+ if(!dragTrain)return;e.stopPropagation();
+ if(pinchOn){/* ピンチズーム中は列車を動かさない */
+  if(!dragTrain.moved&&!dragTrain.wasHeld)dragTrain.t.held=false;
+  dragTrain=null;draw();return}
+ const p=snap(e),node=K(p.x,p.y);
+ if(nb.has(node)&&node!==dragTrain.node){
+  dragTrain.node=node;dragTrain.moved=true;placeTrain(dragTrain.t,node)}
+},{capture:true});
+cv.addEventListener("pointerup",e=>{
+ if(!dragTrain)return;e.stopPropagation();
+ const d=dragTrain;dragTrain=null;
+ /* 動かさずにクリックしたときだけ発車。ドラッグで置き直したときは止まったまま */
+ if(!d.moved&&d.wasHeld){d.t.held=false;
+  msg.textContent="列車を発車しました。"}
+ draw();
+},{capture:true});
+cv.addEventListener("pointercancel",()=>{
+ if(dragTrain){dragTrain=null;draw()}},{capture:true});
+/* 信号機・停車位置など点アイテムの選択・移動 */
+let dragItem=null;
+cv.addEventListener("pointerdown",e=>{
+ if(tool!=="sel"||e.isPrimary===false||dragTrain||pinchOn)return;
+ const p=snap(e);
+ const hits=[...items].reverse()
+  .filter(it=>it.x!==undefined&&it.x===p.x&&it.y===p.y);
+ if(!hits.length)return;
+ e.stopPropagation();e.preventDefault();
+ /* 同じ場所に重なっているときは、選択中のものを掴む。
+    動かさずにクリックするたびに選択が次のものへ切り替わる */
+ const cur=hits.find(it=>sel.has(it));
+ const hit=cur||hits[0];
+ sel=new Set([hit]);
+ dragItem={it:hit,hits,wasSel:!!cur,moved:false,pushed:false};
+ draw();
+ msg.textContent=(PT_NAMES[hit.t]||"部品")+"を選択しました。ドラッグで移動、「複製」ボタンやCtrl+Dで複製できます。"
+  +(hits.length>1?"同じ場所に"+hits.length+"個重なっているので、クリックのたびに選択が切り替わります。":"");
+ try{cv.setPointerCapture(e.pointerId)}catch(_){}
+},{capture:true});
+cv.addEventListener("pointermove",e=>{
+ if(!dragItem)return;e.stopPropagation();
+ if(pinchOn){/* ピンチズーム中は部品を動かさない */
+  const d=dragItem;dragItem=null;if(d.moved)commit();else draw();return}
+ const p=snap(e),it=dragItem.it;
+ if(p.x===it.x&&p.y===it.y)return;
+ /* 停車位置・始点・終点などは線路の上だけへ移動できる（外れると効かなくなる）。
+    立体交差は線路が交わる場所だけ */
+ if(it.t==="bridge"?!isCrossing(p.x,p.y)
+    :TRACK_PTS.includes(it.t)&&!nb.has(K(p.x,p.y)))return;
+ if(!dragItem.pushed){push();dragItem.pushed=true}
+ it.x=p.x;it.y=p.y;dragItem.moved=true;build();draw();
+},{capture:true});
+cv.addEventListener("pointerup",e=>{
+ if(!dragItem)return;e.stopPropagation();
+ const d=dragItem;dragItem=null;
+ if(!d.moved&&d.wasSel&&d.hits.length>1){
+  const nx=d.hits[(d.hits.indexOf(d.it)+1)%d.hits.length];
+  sel=new Set([nx]);draw();
+  msg.textContent=(PT_NAMES[nx.t]||"部品")+"を選択しました。ドラッグで移動、「複製」ボタンやCtrl+Dで複製できます。";
+  return}
+ commit();
+},{capture:true});
+cv.addEventListener("pointercancel",()=>{
+ if(dragItem){const d=dragItem;dragItem=null;
+  if(d.moved)commit();else draw()}},{capture:true});
+const baseDate=new Date();baseDate.setHours(0,0,0,0);
+function updDate(){const d=new Date(baseDate);
+ d.setDate(d.getDate()+Math.floor((300+clk)/1440));
+ $("dateEl").textContent=d.toLocaleDateString("ja-JP",{year:"numeric",month:"long",day:"numeric",weekday:"short"})}
+updDate();
+if(ls("g","haisen-tutorial-done")!=="1"){tutWelcome=true;tutShow()}
+</script>
+</body>
+</html>
