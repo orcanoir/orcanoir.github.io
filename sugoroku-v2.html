@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ランダムすごろく</title>
+<meta name="claude:search" content="毎回約50マスのマップがランダムに作られるすごろくゲーム。1人でも、2〜6人が1台の端末を回しても遊べて、サイコロを振りながらゴールを目指す。進む・戻る・休み・交換などのマスがある。">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;900&display=swap');
+:root{color-scheme:light;--bg:#e9f1f4;--ink:#17325c;--tile:#fff;--line:#17325c;--good:#bfe8c6;--bad:#ffc9bd;--fun:#ffe58a;--sp:#dccdfa;--btn:#d7382f;--on:#fff}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f1c33;--ink:#eaf1ff;--tile:#1b2d4d;--line:#7f9bce;--good:#245c3a;--bad:#7a312c;--fun:#6b5510;--sp:#4a3785}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f1c33;--ink:#eaf1ff;--tile:#1b2d4d;--line:#7f9bce;--good:#245c3a;--bad:#7a312c;--fun:#6b5510;--sp:#4a3785}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Zen Maru Gothic','Hiragino Maru Gothic ProN',sans-serif;font-weight:500}
+main{max-width:520px;margin:auto;padding:16px 12px}
+h1{font-weight:900;font-size:1.7rem;margin:0 0 12px}
+input{width:100%;padding:10px;margin:4px 0;font:inherit;border:2px solid var(--line);border-radius:8px;background:var(--tile);color:var(--ink)}
+button{font:inherit;font-weight:900;border:2px solid var(--line);border-radius:10px;padding:10px 14px;background:var(--tile);color:var(--ink);cursor:pointer}
+button.main{background:var(--btn);color:var(--on);border-color:var(--btn)}
+button:disabled{opacity:.5}
+#legend{display:flex;flex-wrap:wrap;gap:4px;list-style:none;margin:0 0 10px;padding:0;font-size:.8rem}
+#legend li{border:1.5px solid var(--line);border-radius:8px;padding:2px 7px}
+#board{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;padding-bottom:16px}
+.c{aspect-ratio:1;border:2px solid var(--line);border-radius:10px;background:var(--tile);position:relative;padding:0;font-size:1.35rem}
+.c small{position:absolute;top:1px;left:4px;font-size:.6rem}
+.good{background:var(--good)}.bad{background:var(--bad)}.fun{background:var(--fun)}.sp{background:var(--sp)}
+.ps{position:absolute;bottom:1px;left:1px;right:1px;display:flex;flex-wrap:wrap;justify-content:center;gap:1px}
+.p{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;font-size:.65rem;color:#fff;border:1.5px solid #fff}
+#panel{position:sticky;bottom:0;background:var(--tile);border:2px solid var(--line);border-radius:14px;padding:10px}
+#msg{min-height:4.6em;margin:0 0 8px;white-space:pre-line;font-size:.95rem}
+.row{display:flex;gap:8px;align-items:center}
+#die{font-size:3rem;line-height:1;width:1.2em;text-align:center}
+#roll{flex:1}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>ランダムすごろく</h1>
+<section id="setup">
+<p>遊ぶ人の名前を入れてください(1〜6人)。空欄の人は参加しません。1人で遊ぶときは、ほかの欄を消してください。</p>
+<div id="names"></div>
+<p id="cpuBox"><label>CPUを追加(合計6人まで) <select id="cpu" style="font:inherit;padding:6px"><option value="0">なし</option><option value="1">1人</option><option value="2">2人</option><option value="3">3人</option><option value="4">4人</option><option value="5">5人</option></select></label></p>
+<p><button class="main" id="start">マップを作って始める</button></p>
+</section>
+<section id="game" hidden>
+<ul id="legend">
+<li class="good">&#x23E9; 進む</li><li class="bad">&#x23EA; 戻る</li><li class="bad">&#x1F4A4; 1回休み</li><li class="good">&#x1F3B2; もう一度振る</li><li class="sp">&#x1F504; 場所を交換</li><li class="sp">&#x1F300; ワープ</li><li class="bad">&#x1F3D4; スタートに戻る</li><li class="good">&#x1F3E0; スタート</li><li class="fun">&#x1F3C1; ゴール</li>
+</ul>
+<div id="board"></div>
+<div id="panel">
+<p id="msg" aria-live="polite"></p>
+<div class="row"><span id="die">⚀</span><button class="main" id="roll">サイコロを振る</button><button id="again">最初から</button></div>
+</div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id),COL=['#d7382f','#1f6fd0','#23863f','#c46a00','#8a3fc4','#0d7f86'];
+const fast=()=>P.length>0&&P.every(q=>q.cpu||q.done);
+const R=n=>Math.floor(Math.random()*n),pick=a=>a[R(a.length)],wait=ms=>new Promise(r=>setTimeout(r,fast()?ms/20:ms));
+const story={good:['追い風が吹いた','近道を見つけた','おにぎりで元気100倍','親切な人の車に乗せてもらった'],bad:['バナナの皮ですべった','忘れ物を取りに戻る','犬に追いかけられた','道に迷った']};
+let P=[],map=[],turn=0,rank=[],busy=false,gid=0;
+for(let i=0;i<6;i++){const e=document.createElement('input');e.maxLength=8;e.placeholder=(i+1)+'人目の名前';e.value=i<1?'プレイヤー1':'';e.style.borderColor=COL[i];$('names').append(e)}
+const humans=()=>[...$('names').children].map(e=>e.value.trim()).filter(Boolean);
+function makeMap(){
+  const n=48+R(7);
+  const types=[['go','good','\u{23E9}',8],['back','bad','\u{23EA}',7],['rest','bad','\u{1F4A4}',3],['more','good','\u{1F3B2}',3],['swap','sp','\u{1F504}',2],['warp','sp','\u{1F300}',2],['top','bad','\u{1F3D4}',1]];
+  map=Array.from({length:n},()=>({t:'',cls:'',icon:'',d:'何もないマス。ひと休み。'}));
+  map[0]={t:'',cls:'good',icon:'\u{1F3E0}',d:'スタート'};map[n-1]={t:'',cls:'fun',icon:'\u{1F3C1}',d:'ゴール'};
+  const free=[...Array(n-3).keys()].map(i=>i+2);
+  for(let [t,cls,icon,c] of types)for(let k=0;k<c;k++){
+    if(t==='swap'&&P.length<2){t='more';cls='good';icon='\u{1F3B2}'}
+    let pool=t==='top'?free.filter(i=>i>n/2):free;
+    const i=pick(pool);free.splice(free.indexOf(i),1);
+    const v=1+R(4);let d;
+    if(t==='go')d=pick(story.good)+'！'+v+'マス進む';
+    if(t==='back')d=pick(story.bad)+'…'+v+'マス戻る';
+    if(t==='rest')d='ぐっすり寝てしまった。次の番は1回休み';
+    if(t==='more')d='ラッキー！もう一度サイコロを振れる';
+    if(t==='swap')d='だれか1人と場所が入れ替わる';
+    if(t==='warp')d='ワープ！どこかへ飛ばされる';
+    if(t==='top')d='大嵐！スタートに戻る';
+    map[i]={t,cls,icon,d,v};
+  }
+}
+function draw(){
+  const b=$('board');b.textContent='';
+  map.forEach((m,i)=>{
+    const c=document.createElement('button');c.className='c '+m.cls;c.textContent=m.icon;
+    c.style.gridRow=Math.floor(i/6)+1;c.style.gridColumn=Math.floor(i/6)%2?6-i%6:i%6+1;
+    c.innerHTML+='<small>'+(i+1)+'</small>';
+    c.onclick=()=>{if(!busy)$('msg').textContent=(i+1)+'マス目：'+m.d};
+    const ps=document.createElement('span');ps.className='ps';
+    P.forEach((p,j)=>{if(p.pos===i){const t=document.createElement('span');t.className='p';t.style.background=COL[j];t.textContent=p.cpu?'\u{1F916}':[...p.name][0];if(j===turn)t.style.outline='2px solid var(--ink)';ps.append(t)}});
+    c.append(ps);b.append(c);
+  });
+}
+const show=()=>{draw();$('board').children[P[turn].pos].scrollIntoView({block:'center',behavior:fast()?'auto':'smooth'})};
+function next(){
+  for(;;){
+    turn=(turn+1)%P.length;const p=P[turn];
+    if(p.done)continue;
+    if(p.skip){p.skip=false;$('msg').textContent+='\n'+p.name+'は1回休み。';continue}
+    $('msg').textContent+='\n次は '+p.name+' の番！';return;
+  }
+}
+async function roll(){
+  if(busy)return;busy=true;$('roll').disabled=true;
+  const g=gid,p=P[turn],end=map.length-1;
+  let n;for(let i=0;i<8;i++){n=1+R(6);$('die').textContent='⚀⚁⚂⚃⚄⚅'[n-1];await wait(60);if(g!==gid)return}
+  p.rolls++;$('msg').textContent=p.name+'は '+n+' が出た！';
+  for(let i=0;i<n&&p.pos<end;i++){p.pos++;show();await wait(220);if(g!==gid)return}
+  const m=map[p.pos];let again=false;
+  if(p.pos>0&&p.pos<end){
+    $('msg').textContent+='\n'+m.d;
+    if(m.t){await wait(900);if(g!==gid)return}
+    if(m.t==='go')p.pos=Math.min(end,p.pos+m.v);
+    if(m.t==='back')p.pos=Math.max(0,p.pos-m.v);
+    if(m.t==='rest')p.skip=true;
+    if(m.t==='more')again=true;
+    if(m.t==='top')p.pos=0;
+    if(m.t==='warp'){p.pos=1+R(end-1);$('msg').textContent+='（'+(p.pos+1)+'マス目へ）'}
+    if(m.t==='swap'){const o=pick(P.filter(q=>q!==p&&!q.done));if(o){[p.pos,o.pos]=[o.pos,p.pos];$('msg').textContent+='（相手は'+o.name+'）'}}
+  }
+  if(p.pos===end){p.done=true;again=false;rank.push(p.name);$('msg').textContent+='\n\u{1F389} '+p.name+'が'+rank.length+'位でゴール！'}
+  show();
+  const left=P.filter(q=>!q.done);
+  if(left.length<(P.length>1?2:1)){
+    $('msg').textContent=P.length<2?'\u{1F389} ゴール！\nサイコロ'+p.rolls+'回でクリアしました。':'ゲーム終了！\n'+[...rank,...left.map(q=>q.name)].map((x,i)=>(i+1)+'位 '+x).join('\n');
+    return;
+  }
+  if(again)$('msg').textContent+='\n続けて '+p.name+' の番！';else{next();await wait(500);if(g!==gid)return;show()}
+  busy=false;$('roll').disabled=!!P[turn].cpu;
+  if(P[turn].cpu){await wait(1500);if(g===gid)roll()}
+}
+$('start').onclick=()=>{
+  P=humans().map(name=>({name,pos:0,rolls:0}));
+  const cpus=+$('cpu').value;
+  if(P.length+cpus>6){alertText.textContent='CPUを合わせて6人までです。人数を減らしてください。';return}
+  for(let i=1;i<=cpus;i++)P.push({name:'CPU'+i,pos:0,rolls:0,cpu:true});
+  if(!P.length){alertText.textContent='1人以上の名前を入れてください。';return}
+  alertText.textContent='';
+  gid++;turn=0;rank=[];busy=false;$('roll').disabled=false;makeMap();
+  $('setup').hidden=true;$('game').hidden=false;draw();scrollTo(0,0);
+  $('msg').textContent='全'+map.length+'マス。マスを押すと内容が見られます。\n'+P[0].name+' の番！';
+};
+const alertText=document.createElement('p');$('setup').append(alertText);
+$('roll').onclick=roll;
+let armed=0;
+$('again').onclick=()=>{
+  if(Date.now()-armed>3000){armed=Date.now();$('again').textContent='本当に？';setTimeout(()=>$('again').textContent='最初から',3000);return}
+  armed=0;gid++;$('again').textContent='最初から';$('game').hidden=true;$('setup').hidden=false;
+};
+</script>
+</body>
+</html>
